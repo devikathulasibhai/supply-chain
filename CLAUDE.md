@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. The only working endpoint is `GET /api/health`.
+This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health` and `GET /api/dataset`.
 
 ## Commands
 
@@ -15,6 +15,7 @@ npm install          # installs the web workspace
 npm run dev:api      # FastAPI with reload, http://localhost:8000 (docs at /docs)
 npm run dev:web      # Vite dev server, http://localhost:5173
 npm run build:web    # production build to apps/web/dist
+npm run data:import  # rebuild data/olist.db from the Olist CSVs in data/raw
 ```
 
 `dev:api` runs `uv run uvicorn app.main:app --reload` inside `apps/api`. If uv is not available, use a venv in `apps/api/.venv` (already gitignored): `pip install fastapi "uvicorn[standard]"` and then `python -m uvicorn app.main:app --reload` from `apps/api`.
@@ -30,6 +31,8 @@ npm-workspaces monorepo with two apps:
 
 **Feature-sliced by business area:** each domain (`products`, `suppliers`, `inventory`, `orders`, `shipments`) has a backend folder `apps/api/app/modules/<area>/` with `models.py`, `schemas.py`, `service.py`, `router.py`, and a matching frontend folder `apps/web/src/features/<area>/`. Add new areas the same way on both sides. Module routers are not yet included in `main.py`; wire each one into the `/api` router as it is built.
 
-Shared backend code goes in `app/core` (`config.py`, settings) and `app/db` (`session.py`, DB session). Both are empty so far. Frontend shared code has placeholder folders `src/api`, `src/components`, `src/hooks`, `src/pages`, `src/styles`.
+Shared backend code goes in `app/core` (`config.py`, settings) and `app/db` (`session.py`, DB session).
+
+**Data:** the Kaggle Olist Brazilian E-Commerce dataset is loaded into SQLite (`data/olist.db`, stdlib `sqlite3`, no ORM) by `app/db/importer.py` from the CSVs in `data/raw/` (both gitignored). `app/db/olist.py` lists the tables: one `olist_*` table per CSV, with the source's column names kept unchanged. Routes get a read-only connection through the `get_db` dependency in `app/db/session.py`. `GET /api/dataset` reports which tables are loaded. Frontend shared code has placeholder folders `src/api`, `src/components`, `src/hooks`, `src/pages`, `src/styles`.
 
 `.env` and `*.db` files are gitignored.
