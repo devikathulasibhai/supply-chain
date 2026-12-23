@@ -1,10 +1,15 @@
 {
   "name": "supply-chain",
   "private": true,
-  "workspaces": ["apps/web"],
+  "workspaces": [
+    "apps/web"
+  ],
   "scripts": {
     "dev:web": "npm run dev --workspace apps/web",
     "dev:api": "cd apps/api && uv run uvicorn app.main:app --reload",
-    "build:web": "npm run build --workspace apps/web"
+    "build:web": "npm run build --workspace apps/web",
+    "test:api": "cd apps/api && uv run pytest",
+    "test:web": "npm run test --workspace apps/web --",
+    "typecheck": "npm run typecheck --workspace apps/web"
   }
 }
