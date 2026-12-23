@@ -6,3 +6,6 @@ __pycache__/
 .env
 *.db
 .DS_Store
+
+# Raw Kaggle dataset (Olist); download separately, never commit
+data/raw/

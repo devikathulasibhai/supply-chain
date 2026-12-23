@@ -1,0 +1,35 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project state
+
+This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. The only working endpoint is `GET /api/health`.
+
+## Commands
+
+Run from the repo root. Needs Node 22+ and [uv](https://docs.astral.sh/uv/).
+
+```
+npm install          # installs the web workspace
+npm run dev:api      # FastAPI with reload, http://localhost:8000 (docs at /docs)
+npm run dev:web      # Vite dev server, http://localhost:5173
+npm run build:web    # production build to apps/web/dist
+```
+
+`dev:api` runs `uv run uvicorn app.main:app --reload` inside `apps/api`. If uv is not available, use a venv in `apps/api/.venv` (already gitignored): `pip install fastapi "uvicorn[standard]"` and then `python -m uvicorn app.main:app --reload` from `apps/api`.
+
+## Architecture
+
+npm-workspaces monorepo with two apps:
+
+- `apps/api`: Python 3.12 FastAPI backend. Dependencies live in `apps/api/pyproject.toml` (uv, `package = false`, so it is not installed as a package; imports are rooted at `apps/api`, e.g. `app.main`).
+- `apps/web`: React 19 + Vite frontend (plain JSX, no TypeScript). It is the only npm workspace; the API is not part of the npm workspace.
+
+**How the two connect:** every backend route is mounted under an `/api` prefix via the `APIRouter` in `apps/api/app/main.py`. The Vite dev server proxies `/api` to `http://localhost:8000` (`apps/web/vite.config.js`), so frontend code should call relative `/api/...` URLs and never hard-code the backend host. New routers must be included under that `/api` router, not on `app` directly, or the proxy won't forward them.
+
+**Feature-sliced by business area:** each domain (`products`, `suppliers`, `inventory`, `orders`, `shipments`) has a backend folder `apps/api/app/modules/<area>/` with `models.py`, `schemas.py`, `service.py`, `router.py`, and a matching frontend folder `apps/web/src/features/<area>/`. Add new areas the same way on both sides. Module routers are not yet included in `main.py`; wire each one into the `/api` router as it is built.
+
+Shared backend code goes in `app/core` (`config.py`, settings) and `app/db` (`session.py`, DB session). Both are empty so far. Frontend shared code has placeholder folders `src/api`, `src/components`, `src/hooks`, `src/pages`, `src/styles`.
+
+`.env` and `*.db` files are gitignored.
