@@ -258,6 +258,33 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- fulfilment status (OV-02) --------------------------------------------------------- */
+
+.fulfilment {
+  display: grid;
+  gap: var(--space-4);
+  transition: opacity 120ms ease-in;
+}
+
+.fulfilment__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.fulfilment__stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.fulfilment__note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .period-fields {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   fetchOrderVolume,
   formatChange,
@@ -15,13 +15,21 @@ const NO_EARLIER = "No earlier orders to compare";
 
 type Status = "loading" | "ready" | "unavailable";
 
+interface OrderVolumeProps {
+  /** Called with the period of the figures after each successful response (spec OV-02 §6.2). */
+  onPeriodShown?: (period: Period) => void;
+}
+
 /** The order-volume section of the overview (spec §6.2). */
-export default function OrderVolume() {
+export default function OrderVolume({ onPeriodShown }: OrderVolumeProps = {}) {
   // undefined: the default period, chosen by the server.
   const [requested, setRequested] = useState<Period | undefined>(undefined);
   const [data, setData] = useState<OrderVolumeData | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [rejected, setRejected] = useState(false);
+  // Read through a ref, so a new callback never re-runs the request effect.
+  const periodShown = useRef(onPeriodShown);
+  periodShown.current = onPeriodShown;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -33,6 +41,7 @@ export default function OrderVolume() {
         if (!current) return;
         setData(result);
         setStatus("ready");
+        periodShown.current?.(result.period);
       },
       (error: unknown) => {
         if (!current) return;

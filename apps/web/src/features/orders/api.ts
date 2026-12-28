@@ -114,3 +114,67 @@ export function formatLongDate(isoDate: string): string {
 export function formatDayLine(day: DailyCount): string {
   return `${formatLongDate(day.date)}: ${formatCount(day.orders)} orders`;
 }
+
+// --- fulfilment stages: the GET /api/orders/stages contract (spec OV-02 §6.1) -----------
+
+export type StageKey = "awaiting_approval" | "with_seller" | "with_carrier" | "delivered" | "cancelled";
+
+export interface StageCount {
+  stage: StageKey;
+  orders: number;
+}
+
+export interface FulfilmentStages {
+  period: Period & { days: number };
+  is_default_period: boolean;
+  latest_order_date: string;
+  /** Always the sum of stages[].orders, and the order-volume total for the same period. */
+  total: number;
+  /** Exactly five entries, in STAGE_LABELS order. */
+  stages: StageCount[];
+}
+
+/** The stage names shown to users, in display order (intent OV-02 BR6). */
+export const STAGE_LABELS: Readonly<Record<StageKey, string>> = {
+  awaiting_approval: "Awaiting approval",
+  with_seller: "With seller",
+  with_carrier: "With carrier",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
+/** The only failure the fulfilment section distinguishes (spec OV-02 §8). */
+export type FulfilmentStagesErrorKind = "unavailable";
+
+export class FulfilmentStagesError extends Error {
+  readonly kind: FulfilmentStagesErrorKind;
+
+  constructor(kind: FulfilmentStagesErrorKind) {
+    super(kind);
+    this.name = "FulfilmentStagesError";
+    this.kind = kind;
+  }
+}
+
+const STAGES_URL = "/api/orders/stages";
+
+/**
+ * Fetch the fulfilment-stage counts for a period, or for the default period when none is given.
+ *
+ * Every failure rejects with FulfilmentStagesError("unavailable"), except an abort, which is
+ * rethrown unchanged so that callers can ignore it.
+ */
+export async function fetchFulfilmentStages(period?: Period, signal?: AbortSignal): Promise<FulfilmentStages> {
+  const url = period ? `${STAGES_URL}?${new URLSearchParams({ start: period.start, end: period.end })}` : STAGES_URL;
+
+  try {
+    const response = await fetch(url, { signal });
+    // A failed response is never shown, so its body is not read.
+    if (!response.ok) throw new FulfilmentStagesError("unavailable");
+    return (await response.json()) as FulfilmentStages;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    // FulfilmentStagesError, network failures, unreadable JSON, and a missing response.
+    throw new FulfilmentStagesError("unavailable");
+  }
+}
