@@ -125,7 +125,7 @@ def test_dataset_endpoint_reports_tables(raw_dir, tmp_path, monkeypatch, client)
 
     assert response.status_code == 200
     tables = {t["name"]: t for t in response.json()["tables"]}
-    assert len(tables) == 9
+    assert len(tables) == 10
     assert tables["olist_customers"] == {
         "name": "olist_customers",
         "source_file": "olist_customers_dataset.csv",
@@ -143,3 +143,41 @@ def test_dataset_endpoint_without_database_is_503(tmp_path, monkeypatch, client)
 
     assert response.status_code == 503
     assert "data:import" in response.json()["detail"]
+
+
+RETAIL_HEADER = (
+    "Date,Store ID,Product ID,Category,Region,Inventory Level,Units Sold,Units Ordered,"
+    "Demand Forecast,Price,Discount,Weather Condition,Holiday/Promotion,Competitor Pricing,"
+    "Seasonality\n"
+)
+
+
+def test_retail_inventory_loads_with_snake_case_columns(raw_dir, tmp_path):
+    write_csv(
+        raw_dir / "retail_store_inventory.csv",
+        RETAIL_HEADER
+        + "2022-01-01,S001,P0001,Groceries,North,231,127,55,135.47,33.5,20,Rainy,0,29.69,Autumn\n"
+        + "2022-01-01,S001,P0002,Toys,South,204,150,66,144.04,63.01,20,Sunny,1,66.16,Autumn\n",
+    )
+    db_path = tmp_path / "olist.db"
+
+    result = import_olist(raw_dir, db_path)
+
+    assert result.loaded["retail_store_inventory"] == 2
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT store_id, inventory_level, typeof(inventory_level), demand_forecast, "
+            "holiday_promotion FROM retail_store_inventory WHERE product_id = 'P0002'"
+        ).fetchone()
+        columns = [r[1] for r in conn.execute("PRAGMA table_info(retail_store_inventory)")]
+    assert row == ("S001", 204, "integer", 144.04, 1)
+    assert columns[:3] == ["date", "store_id", "product_id"]
+    assert "holiday_promotion" in columns
+
+
+def test_retail_inventory_checks_source_header(raw_dir, tmp_path):
+    # The snake_case names are the table's, not the CSV's: a CSV using them is rejected.
+    write_csv(raw_dir / "retail_store_inventory.csv", "date,store_id\n2022-01-01,S001\n")
+
+    with pytest.raises(OlistImportError, match="retail_store_inventory.csv"):
+        import_olist(raw_dir, tmp_path / "olist.db")

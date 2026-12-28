@@ -1,4 +1,4 @@
-"""Load the Kaggle Olist CSVs into the SQLite database the API reads.
+"""Load the Kaggle CSVs (Olist, plus the retail store inventory set) into the SQLite database the API reads.
 
 Usage, from apps/api:
 
@@ -56,9 +56,9 @@ def _rows(csv_path: Path, table: Table) -> Iterator[list[str | None]]:
     with csv_path.open(newline="", encoding="utf-8-sig") as f:
         reader = csv.reader(f)
         header = next(reader, None)
-        if header != table.column_names:
+        if header != table.expected_header:
             raise OlistImportError(
-                f"{csv_path.name}: header {header} does not match expected {table.column_names}"
+                f"{csv_path.name}: header {header} does not match expected {table.expected_header}"
             )
         width = len(header)
         for line_no, row in enumerate(reader, start=2):

@@ -18,10 +18,17 @@ class Table:
     columns: tuple[tuple[str, str], ...]  # (column name, SQLite type)
     primary_key: tuple[str, ...] = ()
     indexes: tuple[str, ...] = ()
+    # The CSV's header, when its names differ from the table's columns (same order).
+    # Unset means the header is the column names.
+    csv_header: tuple[str, ...] = ()
 
     @property
     def column_names(self) -> list[str]:
         return [name for name, _ in self.columns]
+
+    @property
+    def expected_header(self) -> list[str]:
+        return list(self.csv_header) if self.csv_header else self.column_names
 
 
 TABLES: tuple[Table, ...] = (
@@ -144,5 +151,49 @@ TABLES: tuple[Table, ...] = (
             ("product_category_name_english", "TEXT"),
         ),
         primary_key=("product_category_name",),
+    ),
+    Table(
+        # A separate Kaggle dataset, "Retail Store Inventory Forecasting"
+        # (anirudhchauhan/retail-store-inventory-forecasting-dataset): one row per
+        # store, product and day. Its headers have spaces and a slash, so the table
+        # uses snake_case names; csv_header keeps the source's names for the check.
+        name="retail_store_inventory",
+        csv_file="retail_store_inventory.csv",
+        columns=(
+            ("date", "TEXT"),
+            ("store_id", "TEXT"),
+            ("product_id", "TEXT"),
+            ("category", "TEXT"),
+            ("region", "TEXT"),
+            ("inventory_level", "INTEGER"),
+            ("units_sold", "INTEGER"),
+            ("units_ordered", "INTEGER"),
+            ("demand_forecast", "REAL"),
+            ("price", "REAL"),
+            ("discount", "INTEGER"),
+            ("weather_condition", "TEXT"),
+            ("holiday_promotion", "INTEGER"),
+            ("competitor_pricing", "REAL"),
+            ("seasonality", "TEXT"),
+        ),
+        csv_header=(
+            "Date",
+            "Store ID",
+            "Product ID",
+            "Category",
+            "Region",
+            "Inventory Level",
+            "Units Sold",
+            "Units Ordered",
+            "Demand Forecast",
+            "Price",
+            "Discount",
+            "Weather Condition",
+            "Holiday/Promotion",
+            "Competitor Pricing",
+            "Seasonality",
+        ),
+        primary_key=("date", "store_id", "product_id"),
+        indexes=("store_id", "product_id", "category"),
     ),
 )
