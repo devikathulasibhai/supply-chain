@@ -1,0 +1,157 @@
+"""Order volumes (spec OV-01 §7).
+
+Every order counts once, on the date its purchase was recorded, whatever its
+status or number of items (intent §14 Q2, Q3, Q17). Read-only: nothing here
+writes to the database.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from app.modules.orders.schemas import DailyCount, OrderVolume, Period, PreviousPeriod
+
+DEFAULT_PERIOD_DAYS = 28
+
+
+class OrderVolumeError(Exception):
+    """A request the service cannot answer. ``code`` and ``message`` follow spec §8."""
+
+    code = "ORDER_VOLUME_ERROR"
+    message = ""
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
+
+class PeriodIncomplete(OrderVolumeError):
+    code = "PERIOD_INCOMPLETE"
+    # Not shown to users: the UI always sends both dates or neither (spec §8).
+    message = "start and end must be given together."
+
+
+class PeriodStartAfterEnd(OrderVolumeError):
+    code = "PERIOD_START_AFTER_END"
+    message = "The start date must be on or before the end date."  # intent §11
+
+
+class OrderDataUnavailable(OrderVolumeError):
+    code = "ORDER_DATA_UNAVAILABLE"
+    message = "Order volumes are not available right now."  # intent §11
+
+
+@dataclass(frozen=True)
+class Periods:
+    start: date
+    end: date
+    previous_start: date
+    previous_end: date
+    is_default: bool
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+
+def validate_period(start: date | None, end: date | None) -> None:
+    """Spec §7 step 1: both dates or neither, and the start on or before the end."""
+    if (start is None) != (end is None):
+        raise PeriodIncomplete()
+    if start is not None and end is not None and start > end:
+        raise PeriodStartAfterEnd()
+
+
+def latest_order_date(db: sqlite3.Connection) -> date:
+    """The purchase date of the latest order; the end of the default period (intent Q4)."""
+    try:
+        latest = db.execute("SELECT MAX(order_purchase_timestamp) FROM olist_orders").fetchone()[0]
+    except sqlite3.OperationalError as exc:  # the table is not loaded
+        raise OrderDataUnavailable() from exc
+    if latest is None:
+        raise OrderDataUnavailable()
+    return date.fromisoformat(latest[:10])
+
+
+def resolve_periods(start: date | None, end: date | None, latest: date) -> Periods:
+    """Spec §7 steps 2–3: the default period when none is given, and the previous period."""
+    is_default = start is None and end is None
+    if is_default:
+        end = latest
+        start = latest - timedelta(days=DEFAULT_PERIOD_DAYS - 1)
+    assert start is not None and end is not None  # validate_period ran first
+    days = (end - start).days + 1
+    # A period starting near 0001-01-01 has no full previous period; there can be no
+    # orders before year 1, so clamping it changes no count (plan §18 row 1).
+    previous_end = start - timedelta(days=1) if start > date.min else date.min
+    previous_start = max(date.min, _minus_days(previous_end, days - 1))
+    return Periods(start, end, previous_start, previous_end, is_default)
+
+
+def _minus_days(day: date, days: int) -> date:
+    gap = (day - date.min).days
+    return day - timedelta(days=min(days, gap))
+
+
+def _day_after(day: date) -> str:
+    """The exclusive upper bound for a purchase timestamp on ``day``, as text."""
+    if day == date.max:
+        return "9999-12-31~"  # sorts after any '9999-12-31 HH:MM:SS' (plan §18 row 1)
+    return (day + timedelta(days=1)).isoformat()
+
+
+def count_by_day(db: sqlite3.Connection, start: date, end: date) -> dict[date, int]:
+    """Spec §7 step 4: orders per purchase date in [start, end], every status counted.
+
+    Counts rows of olist_orders, which holds one row per order, so an order with
+    several items counts once (AC-5). The range is compared as text, which matches
+    the stored 'YYYY-MM-DD HH:MM:SS' form and uses the purchase-time index.
+    """
+    try:
+        rows = db.execute(
+            "SELECT substr(order_purchase_timestamp, 1, 10) AS day, COUNT(*) AS orders"
+            " FROM olist_orders"
+            " WHERE order_purchase_timestamp >= ? AND order_purchase_timestamp < ?"
+            " GROUP BY day",
+            (start.isoformat(), _day_after(end)),
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        raise OrderDataUnavailable() from exc
+    return {date.fromisoformat(row["day"]): row["orders"] for row in rows}
+
+
+def daily_series(counts: dict[date, int], start: date, end: date) -> list[DailyCount]:
+    """One entry per day from start to end, 0 where there are no orders (AC-3)."""
+    days = (end - start).days + 1
+    return [
+        DailyCount(date=day, orders=counts.get(day, 0))
+        for day in (start + timedelta(days=offset) for offset in range(days))
+    ]
+
+
+def change_percent(total: int, previous_total: int) -> float | None:
+    """Spec §7 step 5: percentage change from the previous period, or None if it had no orders (AC-6)."""
+    if previous_total == 0:
+        return None
+    return round((total - previous_total) / previous_total * 100, 2)
+
+
+def order_volume(db: sqlite3.Connection, start: date | None, end: date | None) -> OrderVolume:
+    """Spec §7: the order-volume figures for a period, or for the default period."""
+    validate_period(start, end)
+    latest = latest_order_date(db)
+    periods = resolve_periods(start, end, latest)
+
+    daily = daily_series(count_by_day(db, periods.start, periods.end), periods.start, periods.end)
+    total = sum(entry.orders for entry in daily)  # AC-4: the total is the sum of the series
+    previous_total = sum(count_by_day(db, periods.previous_start, periods.previous_end).values())
+
+    return OrderVolume(
+        period=Period(start=periods.start, end=periods.end, days=periods.days),
+        previous_period=PreviousPeriod(start=periods.previous_start, end=periods.previous_end),
+        is_default_period=periods.is_default,
+        latest_order_date=latest,
+        total=total,
+        previous_total=previous_total,
+        change_percent=change_percent(total, previous_total),
+        daily=daily,
+    )

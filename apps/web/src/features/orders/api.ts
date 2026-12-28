@@ -1,0 +1,116 @@
+// Order volumes: the GET /api/orders/volume contract (spec §6.1) and its display formats (spec §6.2).
+
+export interface Period {
+  start: string;
+  end: string;
+}
+
+export interface DailyCount {
+  date: string;
+  orders: number;
+}
+
+export interface OrderVolume {
+  period: Period & { days: number };
+  previous_period: Period;
+  is_default_period: boolean;
+  latest_order_date: string;
+  total: number;
+  previous_total: number;
+  change_percent: number | null;
+  daily: DailyCount[];
+}
+
+/** What the UI needs to know about a failure; it never shows the server's message (spec §6.1). */
+export type OrderVolumeErrorKind = "start-after-end" | "unavailable";
+
+export class OrderVolumeError extends Error {
+  readonly kind: OrderVolumeErrorKind;
+
+  constructor(kind: OrderVolumeErrorKind) {
+    super(kind);
+    this.name = "OrderVolumeError";
+    this.kind = kind;
+  }
+}
+
+const URL = "/api/orders/volume";
+
+/**
+ * Fetch the order volumes for a period, or for the default period when none is given.
+ *
+ * Rejects with an OrderVolumeError, except when the request is aborted: the abort error is
+ * rethrown unchanged so that callers can ignore it.
+ */
+export async function fetchOrderVolume(period?: Period, signal?: AbortSignal): Promise<OrderVolume> {
+  const url = period ? `${URL}?${new URLSearchParams({ start: period.start, end: period.end })}` : URL;
+
+  let response: Response;
+  try {
+    response = await fetch(url, { signal });
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new OrderVolumeError("unavailable");
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new OrderVolumeError("unavailable");
+  }
+
+  if (response.ok) return body as OrderVolume;
+  if (response.status === 422 && errorCode(body) === "PERIOD_START_AFTER_END") {
+    throw new OrderVolumeError("start-after-end");
+  }
+  // ORDER_DATA_UNAVAILABLE, any other 5xx, and the 422s the UI never causes (spec §8).
+  throw new OrderVolumeError("unavailable");
+}
+
+function isAbort(error: unknown): boolean {
+  // By name, not instanceof: DOMException can come from another realm (e.g. jsdom vs Node).
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
+}
+
+function errorCode(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const detail = (body as { detail?: unknown }).detail;
+  if (typeof detail !== "object" || detail === null) return undefined;
+  const code = (detail as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+// --- display formats --------------------------------------------------------------------
+
+const counts = new Intl.NumberFormat("en-GB");
+const longDates = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const MINUS = "\u2212";
+
+/** A count with thousands separators, e.g. "1,176". */
+export function formatCount(value: number): string {
+  return counts.format(value);
+}
+
+/** A percentage as a signed whole number, rounded half away from zero: "+14%", "0%", "−98%". */
+export function formatChange(percent: number): string {
+  const whole = Math.round(Math.abs(percent));
+  if (whole === 0) return "0%";
+  return `${percent < 0 ? MINUS : "+"}${formatCount(whole)}%`;
+}
+
+/** An ISO date in long form, read as a calendar date (UTC), e.g. "24 November 2017". */
+export function formatLongDate(isoDate: string): string {
+  return longDates.format(new Date(`${isoDate}T00:00:00Z`));
+}
+
+/** The selected-day line, e.g. "24 November 2017: 1,176 orders" (spec §13 row 2). */
+export function formatDayLine(day: DailyCount): string {
+  return `${formatLongDate(day.date)}: ${formatCount(day.orders)} orders`;
+}
