@@ -13,7 +13,7 @@
 The current guide was written when the application was an empty shell. Since then, three things have changed:
 
 - **Data is loaded.** The application now holds a large set of real, anonymised online-marketplace data: orders, customers, sellers, products, payments and reviews. It also holds a separate set of store inventory figures.
-- **One business feature exists.** The overview page shows how many orders were placed in a period, how that compares with the period before, and a day-by-day chart. This work is finished but has not yet been released. It is waiting for review.
+- **Two business features exist.** The overview page shows how many orders were placed in a period, how that compares with the period before, and a day-by-day chart (OV-01). Below it, it shows how many of those orders are in each fulfilment stage (OV-02, section 5a). OV-02 is built and reviewed and waits for release.
 - **An AI service connection is in place.** No feature uses it yet.
 
 Several statements in the current guide are now wrong as a result. For example, it says there is no database, no sample data and no tests. Everything else, such as roles, requests and status workflows, is still absent, and this revision keeps those findings.
@@ -22,7 +22,7 @@ Several statements in the current guide are now wrong as a result. For example, 
 
 ## 1. Summary for the reader
 
-The application is a read-only view of historical online-marketplace data. Today you can do exactly one thing with it: see order volumes for a chosen period on the overview page. Nobody can enter, change, approve or delete anything. There are no users and no roles, and no workflow moves an order from one stage to another.
+The application is a read-only view of historical online-marketplace data. Today you can do two things with it, on the overview page: see order volumes for a chosen period, and see how many of those orders are in each fulfilment stage. Nobody can enter, change, approve or delete anything. There are no users and no roles, and no workflow moves an order from one stage to another.
 
 ## 2. Purpose of the application
 
@@ -115,17 +115,33 @@ The overview page shows one section with order volumes. All of the following is 
 - **Open question:** Should the overview say how current the data is, so users are not misled by the drop at the end? This was set aside for a later feature.
 - **Open question:** Should orders be filterable by product category, seller, location or status? This was set aside for a later feature.
 
+## 5a. What users can see today: fulfilment status
+
+Below the order volumes, the overview shows a "Fulfilment status" section (OV-02). All of the following is **Confirmed** and covered by automated tests. It is built and reviewed, and waits for release.
+
+1. **It covers the same orders as the order volumes:** the orders placed in the period the order-volume section shows. The five stage counts always add up to "Orders placed".
+2. **Five stages, always all shown, in this order:** Awaiting approval, With seller, With carrier, Delivered, Cancelled. A stage with no orders shows 0.
+3. **How an order gets its stage** (decided by the product owner, 2026-12-28):
+   - An order with status "canceled" or "unavailable" is **Cancelled**, whatever dates it has.
+   - Otherwise its furthest recorded date decides: a delivery date → **Delivered**; else a carrier hand-over date → **With carrier**; else an approval date → **With seller**; else **Awaiting approval**. The status is not used, and dates out of sequence do not matter.
+   - The stage is the one at the end of the data, not at the end of the chosen period.
+4. **A note under the counts** says: "Olist does not record when an order was cancelled, so cancelled and unavailable orders are counted as Cancelled by their status."
+5. **The counts are plain text.** Nothing can be clicked; opening the orders behind a count comes later (OV-12).
+6. **Data not available:** the section shows only "Fulfilment status is not available right now." If only the order volumes fail, this section keeps its last counts (decided 2026-12-28).
+
+With the current data, the default period shows Cancelled 8 and every other stage 0, for the same reason the order volumes fall sharply at the end of the data.
+
 ## 6. Requests and who can see them
 
 - **Confirmed:** The application has no concept of a "request". Nothing can be submitted, reviewed or tracked.
 - **Confirmed:** Because there are no requests and no users, there are no visibility rules. Every visitor sees the same order figures for the whole marketplace.
-- **Confirmed:** The order-volume feature shows only counts. It never shows individual orders, customers, sellers or amounts paid.
+- **Confirmed:** The order-volume and fulfilment-status features show only counts. It never shows individual orders, customers, sellers or amounts paid.
 - **Open question:** What is a "request" in this business: a purchase request, a stock transfer, something else, or the same thing as an order?
 - **Open question:** Once users exist, should some people see only part of the data, such as one region or their own sellers?
 
 ## 7. Status values and what currently happens at each one
 
-An order's status is recorded in the data. **No workflow moves an order from one status to another.** The data is a historical snapshot and the application cannot change it. The application also treats all statuses the same: it counts every order as placed and does nothing different for any status.
+An order's status is recorded in the data. **No workflow moves an order from one status to another.** The data is a historical snapshot and the application cannot change it. The order volumes count every order as placed, whatever its status. The fulfilment-status section uses the status in one case only: "canceled" and "unavailable" orders are Cancelled; for every other order the dates decide its stage (section 5a).
 
 | Status | Orders | What currently happens | Likely meaning |
 |---|---|---|---|
@@ -142,8 +158,8 @@ An order's status is recorded in the data. **No workflow moves an order from one
 - **Confirmed:** Statuses and dates do not always agree. 8 orders marked delivered have no delivery date, and 14 orders marked delivered have no approval date.
 - **Inference:** The likely order of stages is created, approved, processing, invoiced, shipped, delivered, with canceled and unavailable as ways an order can end early. Nothing in the application defines this order. It is read from the names and dates only.
 - **Open question:** Which statuses should the business use, in what order, and who (if anyone) may move an order between them?
-- **Open question:** Should cancelled and unavailable orders keep counting as "placed"? The current rule, which counts every order, was a deliberate decision. It may need revisiting when the order-stage feature is built, because the stage counts must add up to the same total.
-- **Open question:** How should orders whose status and dates disagree be shown?
+- **Confirmed (decided 2026-12-28, OV-02):** Cancelled and unavailable orders keep counting as "placed", and appear in the fulfilment stages as Cancelled, so the stage counts add up to the same total.
+- **Confirmed (decided 2026-12-28, OV-02):** When an order's status and dates disagree, the dates decide its fulfilment stage, except for cancelled and unavailable orders (section 5a).
 
 ## 8. Access and error cases
 
@@ -172,7 +188,6 @@ All of the following are **Confirmed**.
 - Viewing products, sellers, customers, payments, reviews or store inventory.
 - Filtering order volumes by category, seller, location or status.
 - Showing how current the data is.
-- Showing orders by stage.
 - Restricting what different users can see.
 - Any feature that uses the AI service.
 - Regular or automatic data refreshes.

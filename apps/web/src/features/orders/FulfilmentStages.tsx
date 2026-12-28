@@ -38,14 +38,17 @@ export default function FulfilmentStages({ period }: FulfilmentStagesProps) {
   // The period of the counts on screen, read by the effect without re-running it.
   const shown = useRef<Period | undefined>(undefined);
 
-  const start = period?.start;
-  const end = period?.end;
-
+  // Runs for each period the order-volume section reports (a new object per answer), so the same
+  // dates reported again after a failure are requested again (plan §18 row 2).
   useEffect(() => {
-    const requested = start !== undefined && end !== undefined ? { start, end } : undefined;
-    // The order-volume section reports the period it shows; if these counts already cover it,
-    // there is nothing to fetch (spec §6.2).
-    if (samePeriod(requested, shown.current)) return;
+    const requested = period === undefined ? undefined : { start: period.start, end: period.end };
+    // If these counts already cover the reported period, there is nothing to fetch (spec §6.2).
+    // A request for another period may have been cancelled on the way here, so the counts on
+    // screen are current again (plan §18 row 1).
+    if (samePeriod(requested, shown.current)) {
+      setStatus("ready");
+      return;
+    }
 
     const controller = new AbortController();
     let current = true;
@@ -72,7 +75,7 @@ export default function FulfilmentStages({ period }: FulfilmentStagesProps) {
       current = false;
       controller.abort();
     };
-  }, [start, end]);
+  }, [period]);
 
   if (status === "unavailable") {
     return (

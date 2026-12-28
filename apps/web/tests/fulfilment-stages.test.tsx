@@ -318,6 +318,38 @@ describe("FulfilmentStages section", () => {
     await waitFor(() => expect(shownStages()[3][1]).toBe("6,340"));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  test("section: returning to the shown period while another loads clears the busy state (plan §18 row 1)", async () => {
+    const pending = deferred<Response>();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(200, stages())).mockReturnValueOnce(pending.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container, rerender } = render(<FulfilmentStagesSection period={{ start: "2018-08-01", end: "2018-08-28" }} />);
+    await waitFor(() => expect(shownStages()[3][1]).toBe("6,340"));
+    rerender(<FulfilmentStagesSection period={{ start: "2017-11-01", end: "2017-11-30" }} />);
+    expect(container.querySelector("section")!.getAttribute("aria-busy")).toBe("true");
+
+    rerender(<FulfilmentStagesSection period={{ start: "2018-08-01", end: "2018-08-28" }} />);
+
+    expect(container.querySelector("section")!.getAttribute("aria-busy")).toBe("false");
+    expect(container.querySelector("[data-dimmed]")).toBeNull();
+    expect(shownStages()[3][1]).toBe("6,340");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[1][1] as RequestInit).signal!.aborted).toBe(true);
+  });
+
+  test("section: after a failure, the same period reported again is requested again (plan §18 row 2)", async () => {
+    const fetchMock = stubFetch(new TypeError("Failed to fetch"), jsonResponse(200, stages()));
+
+    const { rerender } = render(<FulfilmentStagesSection period={{ start: "2018-08-01", end: "2018-08-28" }} />);
+    await screen.findByRole("alert");
+
+    // The order-volume section answers again for the same period: a new period object, same dates.
+    rerender(<FulfilmentStagesSection period={{ start: "2018-08-01", end: "2018-08-28" }} />);
+
+    await waitFor(() => expect(shownStages()[3][1]).toBe("6,340"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 // --- T6: OrderVolume.onPeriodShown and OverviewPage --------------------------------------
