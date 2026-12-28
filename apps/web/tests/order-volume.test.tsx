@@ -1,4 +1,4 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   fetchOrderVolume,
@@ -9,6 +9,7 @@ import {
   OrderVolumeError,
   type OrderVolume,
 } from "../src/features/orders/api.ts";
+import PeriodFields from "../src/features/orders/PeriodFields.tsx";
 
 afterEach(() => {
   cleanup();
@@ -141,5 +142,99 @@ describe("api", () => {
     stubFetch(new DOMException("The operation was aborted.", "AbortError"));
 
     await expect(fetchOrderVolume()).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
+// --- T6: PeriodFields -------------------------------------------------------------------
+
+const START_AFTER_END = "The start date must be on or before the end date.";
+
+function renderPeriodFields(rejected = false) {
+  const fetchMock = stubFetch();
+  const onChange = vi.fn();
+  const view = render(
+    <PeriodFields period={{ start: "2018-08-01", end: "2018-08-28" }} rejected={rejected} onChange={onChange} />,
+  );
+  return { fetchMock, onChange, view };
+}
+
+const startField = () => screen.getByLabelText("Start date") as HTMLInputElement;
+const endField = () => screen.getByLabelText("End date") as HTMLInputElement;
+
+describe("PeriodFields", () => {
+  test("BR2: shows labelled start and end date fields filled from the period", () => {
+    renderPeriodFields();
+
+    expect(startField().type).toBe("date");
+    expect(startField().value).toBe("2018-08-01");
+    expect(endField().type).toBe("date");
+    expect(endField().value).toBe("2018-08-28");
+    expect(screen.queryByText(START_AFTER_END)).toBeNull();
+  });
+
+  test("BR2: a valid change reports the new period", () => {
+    const { onChange } = renderPeriodFields();
+
+    fireEvent.change(startField(), { target: { value: "2018-08-10" } });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ start: "2018-08-10", end: "2018-08-28" });
+  });
+
+  test("BR2: a single-day period is valid", () => {
+    const { onChange } = renderPeriodFields();
+
+    fireEvent.change(endField(), { target: { value: "2018-08-01" } });
+
+    expect(onChange).toHaveBeenCalledWith({ start: "2018-08-01", end: "2018-08-01" });
+    expect(screen.queryByText(START_AFTER_END)).toBeNull();
+  });
+
+  test("BR2: start after end shows the message and sends no request", () => {
+    const { fetchMock, onChange } = renderPeriodFields();
+
+    fireEvent.change(startField(), { target: { value: "2018-09-01" } });
+
+    expect(screen.getByRole("alert").textContent).toBe(START_AFTER_END);
+    expect(startField().getAttribute("aria-invalid")).toBe("true");
+    expect(endField().getAttribute("aria-invalid")).toBe("true");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("BR2: correcting the dates clears the message and reports the period", () => {
+    const { onChange } = renderPeriodFields();
+
+    fireEvent.change(startField(), { target: { value: "2018-09-01" } });
+    fireEvent.change(endField(), { target: { value: "2018-09-30" } });
+
+    expect(screen.queryByText(START_AFTER_END)).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ start: "2018-09-01", end: "2018-09-30" });
+  });
+
+  test("BR2: an emptied field sends nothing", () => {
+    const { onChange } = renderPeriodFields();
+
+    fireEvent.change(endField(), { target: { value: "" } });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(START_AFTER_END)).toBeNull();
+  });
+
+  test("BR2: shows the message when the API rejected the period", () => {
+    renderPeriodFields(true);
+
+    expect(screen.getByRole("alert").textContent).toBe(START_AFTER_END);
+  });
+
+  test("BR2: follows a new period from the response", () => {
+    const { view, onChange } = renderPeriodFields();
+
+    view.rerender(<PeriodFields period={{ start: "2018-09-20", end: "2018-10-17" }} rejected={false} onChange={onChange} />);
+
+    expect(startField().value).toBe("2018-09-20");
+    expect(endField().value).toBe("2018-10-17");
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
