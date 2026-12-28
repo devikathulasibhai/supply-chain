@@ -140,3 +140,133 @@ def test_unavailable_when_no_orders(make_db, open_db):
 
     with pytest.raises(service.OrderDataUnavailable):
         service.latest_order_date(db)
+
+
+# --- Counting (spec §7 steps 4–5) ------------------------------------------------------
+
+# Period used by the counting tests: 2018-08-02 to 2018-08-04 (3 days);
+# its previous period is 2018-07-30 to 2018-08-01.
+START, END = date(2018, 8, 2), date(2018, 8, 4)
+
+
+def test_ac1_total_counts_orders_placed_in_period(make_db, open_db):
+    """AC-1: the total counts every order placed in the period, whatever its status, and none outside it."""
+    db = open_db(make_db([
+        ("in-1", "2018-08-02 00:00:00", "delivered"),    # first second of the period
+        ("in-2", "2018-08-03 12:00:00", "canceled"),     # cancelled orders count (intent Q3)
+        ("in-3", "2018-08-04 08:00:00", "unavailable"),  # so do unavailable ones
+        ("in-4", "2018-08-04 23:59:59", "shipped"),      # last second of the period
+        ("out-after", "2018-08-05 00:00:00", "delivered"),
+        ("out-before", "2018-08-01 23:59:59", "delivered"),
+    ]))
+
+    volume = service.order_volume(db, START, END)
+
+    assert volume.total == 4
+
+
+def test_ac2_change_percent_from_previous_period(make_db, open_db):
+    """AC-2: change_percent is (total − previous) ÷ previous × 100, rounded to 2 decimals."""
+    db = open_db(make_db([
+        ("p1", "2018-07-30 10:00:00", "delivered"),
+        ("p2", "2018-08-01 10:00:00", "delivered"),
+        ("c1", "2018-08-02 10:00:00", "delivered"),
+        ("c2", "2018-08-03 10:00:00", "delivered"),
+        ("c3", "2018-08-03 11:00:00", "delivered"),
+    ]))
+
+    volume = service.order_volume(db, START, END)
+
+    assert (volume.total, volume.previous_total, volume.change_percent) == (3, 2, 50.0)
+    assert (volume.previous_period.start, volume.previous_period.end) == (date(2018, 7, 30), date(2018, 8, 1))
+
+
+@pytest.mark.parametrize(
+    ("total", "previous", "expected"),
+    [(8, 527, -98.48), (3, 2, 50.0), (5, 5, 0.0), (0, 4, -100.0), (6493, 5720, 13.51)],
+)
+def test_ac2_change_percent_rounds_to_two_decimals(total, previous, expected):
+    """AC-2: the formula and its rounding, including the default period on today's data (8 vs 527)."""
+    assert service.change_percent(total, previous) == expected
+
+
+def test_ac3_daily_has_one_entry_per_day_with_zeros(make_db, open_db):
+    """AC-3: daily has one entry per day, in order, 0 on days without orders."""
+    db = open_db(make_db([
+        ("a", "2018-08-02 10:00:00", "delivered"),
+        ("b", "2018-08-04 10:00:00", "delivered"),
+        ("c", "2018-08-04 11:00:00", "delivered"),
+    ]))
+
+    volume = service.order_volume(db, START, END)
+
+    assert [(d.date, d.orders) for d in volume.daily] == [
+        (date(2018, 8, 2), 1), (date(2018, 8, 3), 0), (date(2018, 8, 4), 2),
+    ]
+    assert volume.period.days == len(volume.daily) == 3
+
+
+def test_ac3_period_without_any_orders_is_all_zeros(make_db, open_db):
+    """AC-3 / intent §9: a period with no orders is not an error; every day reads 0."""
+    db = open_db(make_db([("x", "2018-10-17 10:00:00", "delivered")]))
+
+    volume = service.order_volume(db, date(2030, 1, 1), date(2030, 1, 3))
+
+    assert [d.orders for d in volume.daily] == [0, 0, 0]
+    assert volume.total == 0
+
+
+def test_ac4_daily_values_add_up_to_total(make_db, open_db):
+    """AC-4: the daily values add up to the total."""
+    db = open_db(make_db([
+        ("a", "2018-08-02 10:00:00", "delivered"),
+        ("b", "2018-08-04 10:00:00", "canceled"),
+        ("c", "2018-08-04 11:00:00", "delivered"),
+        ("d", "2018-08-03 09:00:00", "invoiced"),
+    ]))
+
+    volume = service.order_volume(db, START, END)
+
+    assert sum(d.orders for d in volume.daily) == volume.total == 4
+
+
+def test_ac5_order_with_several_items_counts_once(make_db, open_db):
+    """AC-5: an order with several items adds 1 to the total and to its day; one with no items still counts."""
+    db = open_db(make_db(
+        orders=[("many", "2018-08-03 10:00:00", "delivered"), ("none", "2018-08-03 11:00:00", "unavailable")],
+        items=[("many", 1), ("many", 2), ("many", 3), ("many", 4)],
+    ))
+
+    volume = service.order_volume(db, START, END)
+
+    assert volume.total == 2
+    assert [d.orders for d in volume.daily] == [0, 2, 0]
+
+
+def test_ac6_no_previous_orders_gives_null_change(make_db, open_db):
+    """AC-6: change_percent is null when the previous period has no orders."""
+    db = open_db(make_db([("first", "2018-08-02 10:00:00", "delivered")]))
+
+    volume = service.order_volume(db, START, END)
+
+    assert (volume.total, volume.previous_total, volume.change_percent) == (1, 0, None)
+
+
+def test_ac6_no_orders_in_either_period_gives_null_change():
+    """AC-6: nothing in the previous period means no percentage, even when the period is empty too."""
+    assert service.change_percent(0, 0) is None
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(date(1, 1, 1), date(1, 1, 3)), (date(9999, 12, 29), date(9999, 12, 31))],
+)
+def test_period_at_calendar_edges_gives_zeros(make_db, open_db, start, end):
+    """Plan §18 row 1: periods at the edge of the calendar give zeros instead of failing."""
+    db = open_db(make_db([("x", "2018-10-17 10:00:00", "delivered")]))
+
+    volume = service.order_volume(db, start, end)
+
+    assert (volume.total, volume.previous_total, volume.change_percent) == (0, 0, None)
+    assert len(volume.daily) == 3
+    assert volume.previous_period.start >= date.min
