@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import App from "../src/App.tsx";
 import {
   fetchOrderVolume,
   formatChange,
@@ -480,5 +481,21 @@ describe("OrderVolume", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(section(container).getAttribute("aria-busy")).toBe("false");
     expect(figure("Orders placed")).toBe("1,643");
+  });
+});
+
+// --- T9: OverviewPage and App -----------------------------------------------------------
+
+describe("OverviewPage", () => {
+  test("BR1: the overview page shows the order-volume section below the Supply Chain heading", async () => {
+    const fetchMock = stubFetch(jsonResponse(200, volume({ is_default_period: true })));
+
+    render(<App />);
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Supply Chain");
+    await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/orders/volume", expect.anything());
+    expect(figure("Change from previous period")).toBe("+64%");
+    expect(screen.getAllByRole("button")).toHaveLength(3);
   });
 });
