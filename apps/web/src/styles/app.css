@@ -285,6 +285,55 @@ a:hover {
   color: var(--color-text-muted);
 }
 
+/* --- delivery performance (OV-03) ------------------------------------------------------ */
+
+.delivery {
+  display: grid;
+  gap: var(--space-4);
+  transition: opacity 120ms ease-in;
+}
+
+.delivery__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.delivery__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--space-4);
+}
+
+/* Each group is its own box, so open orders read apart from delivered ones (AC-24). */
+.delivery__group {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.delivery__group-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+}
+
+.delivery__figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.delivery__note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .period-fields {
   display: flex;
   flex-wrap: wrap;

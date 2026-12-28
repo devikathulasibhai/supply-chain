@@ -1,17 +1,20 @@
 import { useState } from "react";
 import type { Period } from "../features/orders/api.ts";
+import DeliveryPerformance from "../features/orders/DeliveryPerformance.tsx";
 import FulfilmentStages from "../features/orders/FulfilmentStages.tsx";
 import OrderVolume from "../features/orders/OrderVolume.tsx";
 
-/** The overview: the sections that summarise the supply chain (spec OV-01 §6.2, OV-02 §6.2). */
+/** The overview: the sections that summarise the supply chain (spec OV-01, OV-02 and OV-03 §6.2). */
 export default function OverviewPage() {
-  // The period the order-volume section shows; the fulfilment section follows it (OV-02 BR5).
+  // The period the order-volume section shows; the fulfilment (OV-02 BR5) and delivery (OV-03
+  // BR19) sections follow it.
   const [period, setPeriod] = useState<Period | undefined>(undefined);
 
   return (
     <>
       <OrderVolume onPeriodShown={setPeriod} />
       <FulfilmentStages period={period} />
+      <DeliveryPerformance period={period} />
     </>
   );
 }

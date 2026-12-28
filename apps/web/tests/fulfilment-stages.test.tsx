@@ -370,7 +370,10 @@ function volumeFor(start: string, end: string, total: number): OrderVolume {
 
 const DEFAULT = { start: "2018-09-20", end: "2018-10-17" };
 
-/** fetch routed by URL: each endpoint answers for the period in its query (or the default). */
+/**
+ * fetch routed by URL: each endpoint answers for the period in its query (or the default).
+ * Any other path, such as OV-03's /api/orders/delivery, gets a 404 (plan §18 row 5).
+ */
 function routedFetch() {
   const mock = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input), "http://localhost");
@@ -380,6 +383,9 @@ function routedFetch() {
     const total = start === DEFAULT.start ? 8 : 6_493;
     if (url.pathname === "/api/orders/volume") {
       return jsonResponse(200, { ...volumeFor(start, end, total), is_default_period: isDefault });
+    }
+    if (url.pathname !== "/api/orders/stages") {
+      return jsonResponse(404, { detail: "Not Found" });
     }
     const base = total === 8 ? [0, 0, 0, 0, 8] : [0, 23, 47, 6_340, 83];
     return jsonResponse(200, stages({
@@ -438,8 +444,9 @@ describe("OrderVolume and OverviewPage", () => {
     const { container } = render(<OverviewPage />);
 
     await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
+    // The first two sections, in order; later features may add more below (plan §18 row 5).
     const sections = [...container.querySelectorAll("section")];
-    expect(sections).toHaveLength(2);
+    expect(sections.length).toBeGreaterThanOrEqual(2);
     expect(within(sections[0]).getByText("Orders placed")).toBeTruthy();
     expect(within(sections[1]).getByRole("heading", { name: HEADING })).toBeTruthy();
   });

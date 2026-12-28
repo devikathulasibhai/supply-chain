@@ -1,9 +1,11 @@
-"""Order volumes (spec OV-01 §7) and fulfilment stages (spec OV-02 §7).
+"""Order volumes (spec OV-01 §7), fulfilment stages (spec OV-02 §7) and delivery performance
+(spec OV-03 §7).
 
 Every order counts once, on the date its purchase was recorded, whatever its
 status or number of items (OV-01 intent §14 Q2, Q3, Q17). The fulfilment stages
-count the same orders, so they add up to the order-volume total. Read-only:
-nothing here writes to the database.
+count the same orders, so they add up to the order-volume total. Delivery performance
+compares delivered and open orders with their promised day. Read-only: nothing here
+writes to the database.
 """
 
 import sqlite3
@@ -12,7 +14,10 @@ from datetime import date, timedelta
 
 from app.modules.orders.schemas import (
     DailyCount,
+    DeliveredFigures,
+    DeliveryPerformance,
     FulfilmentStages,
+    OpenFigures,
     OrderVolume,
     Period,
     PreviousPeriod,
@@ -219,4 +224,86 @@ def stage_counts(db: sqlite3.Connection, start: date | None, end: date | None) -
         latest_order_date=latest,
         total=sum(entry.orders for entry in stages),
         stages=stages,
+    )
+
+
+# --- Delivery performance (spec OV-03 §7) ------------------------------------------------
+
+# An open order more than this many days past its promised day has no outcome recorded,
+# rather than being overdue (intent OV-03 BR17).
+NO_OUTCOME_AFTER_DAYS = 45
+
+# Orders placed in the period and delivered (spec OV-03 §7 steps 3-4): not Cancelled (OV-02
+# BR8), a recorded delivery date and a recorded promised date (spec OQ-S2). Calendar days are
+# compared as text, so the time of day is ignored (intent BR14). Every value is bound.
+_DELIVERED_SQL = """
+SELECT
+    COALESCE(SUM(substr(order_delivered_customer_date, 1, 10)
+                 <= substr(order_estimated_delivery_date, 1, 10)), 0) AS on_time,
+    COALESCE(SUM(substr(order_delivered_customer_date, 1, 10)
+                 > substr(order_estimated_delivery_date, 1, 10)), 0) AS late
+FROM olist_orders
+WHERE order_purchase_timestamp >= ? AND order_purchase_timestamp < ?
+  AND order_status NOT IN (?, ?)
+  AND COALESCE(order_delivered_customer_date, '') <> ''
+  AND COALESCE(order_estimated_delivery_date, '') <> ''
+"""
+
+# Open orders, whatever the period (spec OV-03 §7 step 5, intent BR18): not Cancelled, no
+# recorded delivery date, a recorded promised date. Days past = reference day - promised day:
+# 1 to the limit → overdue; more → no outcome; 0 or less → in no figure (intent BR20).
+_OPEN_SQL = """
+WITH open_orders AS (
+    SELECT julianday(?) - julianday(substr(order_estimated_delivery_date, 1, 10)) AS days_past
+    FROM olist_orders
+    WHERE order_status NOT IN (?, ?)
+      AND COALESCE(order_delivered_customer_date, '') = ''
+      AND COALESCE(order_estimated_delivery_date, '') <> ''
+)
+SELECT
+    COALESCE(SUM(days_past >= 1 AND days_past <= ?), 0) AS overdue,
+    COALESCE(SUM(days_past > ?), 0) AS no_outcome
+FROM open_orders
+"""
+
+
+def delivery_performance(db: sqlite3.Connection, start: date | None, end: date | None) -> DeliveryPerformance:
+    """Spec OV-03 §7: delivered figures for a period (or the default period), and open figures.
+
+    The period is resolved and bounded exactly as for order_volume (intent OV-03 BR19). The open
+    figures ignore the period and are measured on the latest order date (BR15, BR18).
+    """
+    validate_period(start, end)
+    latest = latest_order_date(db)
+    periods = resolve_periods(start, end, latest)
+
+    try:
+        delivered = db.execute(
+            _DELIVERED_SQL,
+            (periods.start.isoformat(), _day_after(periods.end), *CANCELLED_STATUSES),
+        ).fetchone()
+        still_open = db.execute(
+            _OPEN_SQL,
+            (latest.isoformat(), *CANCELLED_STATUSES, NO_OUTCOME_AFTER_DAYS, NO_OUTCOME_AFTER_DAYS),
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        raise OrderDataUnavailable() from exc
+
+    on_time, late = delivered["on_time"], delivered["late"]
+    return DeliveryPerformance(
+        period=Period(start=periods.start, end=periods.end, days=periods.days),
+        is_default_period=periods.is_default,
+        latest_order_date=latest,
+        delivered=DeliveredFigures(
+            on_time=on_time,
+            late=late,
+            # Unrounded; the UI rounds once (intent BR16). None, never 0%, without deliveries (AC-26).
+            on_time_rate=on_time / (on_time + late) * 100 if on_time + late else None,
+        ),
+        open=OpenFigures(
+            reference_date=latest,
+            overdue=still_open["overdue"],
+            no_outcome=still_open["no_outcome"],
+            no_outcome_after_days=NO_OUTCOME_AFTER_DAYS,
+        ),
     )
