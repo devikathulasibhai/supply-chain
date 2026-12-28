@@ -1,15 +1,23 @@
-"""Order volumes (spec OV-01 §7).
+"""Order volumes (spec OV-01 §7) and fulfilment stages (spec OV-02 §7).
 
 Every order counts once, on the date its purchase was recorded, whatever its
-status or number of items (intent §14 Q2, Q3, Q17). Read-only: nothing here
-writes to the database.
+status or number of items (OV-01 intent §14 Q2, Q3, Q17). The fulfilment stages
+count the same orders, so they add up to the order-volume total. Read-only:
+nothing here writes to the database.
 """
 
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from app.modules.orders.schemas import DailyCount, OrderVolume, Period, PreviousPeriod
+from app.modules.orders.schemas import (
+    DailyCount,
+    FulfilmentStages,
+    OrderVolume,
+    Period,
+    PreviousPeriod,
+    StageCount,
+)
 
 DEFAULT_PERIOD_DAYS = 28
 
@@ -154,4 +162,61 @@ def order_volume(db: sqlite3.Connection, start: date | None, end: date | None) -
         previous_total=previous_total,
         change_percent=change_percent(total, previous_total),
         daily=daily,
+    )
+
+
+# --- Fulfilment stages (spec OV-02 §7) ---------------------------------------------------
+
+# The five stages, in display order (intent OV-02 BR6).
+STAGES = ("awaiting_approval", "with_seller", "with_carrier", "delivered", "cancelled")
+
+# Statuses that put an order in Cancelled whatever its dates (intent OV-02 BR8).
+CANCELLED_STATUSES = ("canceled", "unavailable")
+
+# One stage per order, first match wins (spec OV-02 §7 step 4). Otherwise the furthest stage
+# whose date is recorded decides (BR9): dates are only tested for presence, never compared in
+# time or with the period's end (BR10), so the stage is the one at the end of the data. A NULL
+# or an empty string is not a recorded date. Every value is bound; the SQL text is fixed.
+_STAGE_COUNTS_SQL = """
+SELECT
+    CASE
+        WHEN order_status IN (?, ?) THEN 'cancelled'
+        WHEN COALESCE(order_delivered_customer_date, '') <> '' THEN 'delivered'
+        WHEN COALESCE(order_delivered_carrier_date, '') <> '' THEN 'with_carrier'
+        WHEN COALESCE(order_approved_at, '') <> '' THEN 'with_seller'
+        ELSE 'awaiting_approval'
+    END AS stage,
+    COUNT(*) AS orders
+FROM olist_orders
+WHERE order_purchase_timestamp >= ? AND order_purchase_timestamp < ?
+GROUP BY stage
+"""
+
+
+def stage_counts(db: sqlite3.Connection, start: date | None, end: date | None) -> FulfilmentStages:
+    """Spec OV-02 §7: orders placed in a period (or the default period), by fulfilment stage.
+
+    The period is resolved and bounded exactly as for order_volume, so the total always equals
+    the order-volume total for the same request (intent OV-02 BR5).
+    """
+    validate_period(start, end)
+    latest = latest_order_date(db)
+    periods = resolve_periods(start, end, latest)
+
+    try:
+        rows = db.execute(
+            _STAGE_COUNTS_SQL,
+            (*CANCELLED_STATUSES, periods.start.isoformat(), _day_after(periods.end)),
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        raise OrderDataUnavailable() from exc
+    found = {row["stage"]: row["orders"] for row in rows}
+
+    stages = [StageCount(stage=stage, orders=found.get(stage, 0)) for stage in STAGES]
+    return FulfilmentStages(
+        period=Period(start=periods.start, end=periods.end, days=periods.days),
+        is_default_period=periods.is_default,
+        latest_order_date=latest,
+        total=sum(entry.orders for entry in stages),
+        stages=stages,
     )

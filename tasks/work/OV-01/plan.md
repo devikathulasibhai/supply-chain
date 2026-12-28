@@ -367,6 +367,7 @@ Filled in by the agent during execution. Nothing has run yet.
 | # | Date | Deviation | Type | Reason | Approved by |
 |---|---|---|---|---|---|
 | 1 | 2026-12-28 | Periods at the very edge of the calendar: the previous period of a period starting near 0001-01-01 is clamped so it does not start before 0001-01-01, and a period ending on 9999-12-31 is queried without computing the day after it. Without this, such requests would fail with a 500 instead of giving zeros, as spec §7 requires for dates outside the data. No contract field or error code changes. | minor | Python's `date` cannot go below year 1 or above year 9999 | — |
+| 2 | 2026-12-28 | After T9: the `BR1` test (`apps/web/tests/order-volume.test.tsx:490-503`) counted every button on the page and failed (4, expected 3) once the layout in `488dc6a` added a Menu button. It now counts only the buttons inside the order-volume section (still 3: the chart's day bars). The assertion on the section is unchanged; only the page layout is no longer counted. Made as a separate change before OV-02 starts (OV-02 spec OQ-S3, plan OQ-P4). Web tests: 31 passed / 1 failed → 32 passed / 0 failed. | minor | The test checked the layout, not the section; the layout change was not part of OV-01's §7 | Devika, 2026-12-28 (chose this fix in session) |
 
 ## 19. Documentation impact
 
@@ -439,3 +440,4 @@ On approval the human sets status: `done` here, on the linked spec and on the li
 | 2026-12-28 | 0.1 | draft → plan-review | Agent | Baseline recorded (§4); 11 tasks in 3 milestones; every AC and business rule has a test (§9); assumptions A1–A7 for Gate 3. |
 | 2026-12-28 | 0.1 | plan-review → plan-approved | Devika | Gate 3 checklist and "Approved" ticked; `plan_approver` Devika, `release_approver` Shuthy; approver and date not written in the Gate 3 table. |
 | 2026-12-28 | 0.1 | plan-approved → in-progress | Agent | Baseline re-checked and unchanged from §4; work starts at T1 on `feature/OV-01-order-volumes` (A6). |
+| 2026-12-28 | 0.1 | — (in-progress) | Agent | §18 row 2: `BR1` scoped to the order-volume section; web tests 32 passed / 0 failed. Uncommitted. |

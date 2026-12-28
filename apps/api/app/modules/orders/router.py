@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.db.session import get_db
 from app.modules.orders import service
-from app.modules.orders.schemas import OrderVolume
+from app.modules.orders.schemas import FulfilmentStages, OrderVolume
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -24,6 +24,31 @@ def order_volume(
     """
     try:
         return service.order_volume(db, start, end)
+    except (service.PeriodIncomplete, service.PeriodStartAfterEnd) as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": error.code, "message": error.message},
+        ) from error
+    except service.OrderDataUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": error.code, "message": error.message},
+        ) from error
+
+
+@router.get("/stages", response_model=FulfilmentStages)
+def fulfilment_stages(
+    db: Annotated[sqlite3.Connection, Depends(get_db)],
+    start: date | None = None,
+    end: date | None = None,
+) -> FulfilmentStages:
+    """Orders placed in a period, by fulfilment stage at the end of the data (spec OV-02 §6.1).
+
+    The period works as for /orders/volume: both start and end (ISO dates, inclusive), or neither
+    for the 28 days ending on the latest order date. The stage counts add up to its total.
+    """
+    try:
+        return service.stage_counts(db, start, end)
     except (service.PeriodIncomplete, service.PeriodStartAfterEnd) as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

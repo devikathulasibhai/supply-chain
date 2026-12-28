@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import App from "../src/App.tsx";
 import {
@@ -496,6 +496,9 @@ describe("OverviewPage", () => {
     await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
     expect(fetchMock).toHaveBeenCalledWith("/api/orders/volume", expect.anything());
     expect(figure("Change from previous period")).toBe("+64%");
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    // Count only the section's own controls (the chart's day bars), not the page layout's
+    // buttons such as Menu (OV-01 plan §18 row 2).
+    const orderVolume = screen.getByText("Orders placed").closest("section") as HTMLElement;
+    expect(within(orderVolume).getAllByRole("button")).toHaveLength(3);
   });
 });
