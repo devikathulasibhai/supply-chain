@@ -270,3 +270,148 @@ def test_period_at_calendar_edges_gives_zeros(make_db, open_db, start, end):
     assert (volume.total, volume.previous_total, volume.change_percent) == (0, 0, None)
     assert len(volume.daily) == 3
     assert volume.previous_period.start >= date.min
+
+
+# --- GET /api/orders/volume (spec §6.1, §8) ------------------------------------------
+
+URL = "/api/orders/volume"
+
+
+@pytest.fixture
+def api_db(make_db, monkeypatch):
+    """Point the app at a small database built by make_db."""
+
+    def use(*args, **kwargs):
+        path = make_db(*args, **kwargs)
+        monkeypatch.setenv("DATABASE_PATH", str(path))
+        return path
+
+    return use
+
+
+def test_s1_default_period_via_api(client, api_db):
+    """S1: no period → 200 with the 28 days ending on the latest order date, in the spec §6.1 shape."""
+    api_db([("last", "2018-10-17 17:30:18", "delivered"), ("before", "2018-09-19 10:00:00", "delivered")])
+
+    response = client.get(URL)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert list(body) == [
+        "period", "previous_period", "is_default_period", "latest_order_date",
+        "total", "previous_total", "change_percent", "daily",
+    ]
+    assert body["period"] == {"start": "2018-09-20", "end": "2018-10-17", "days": 28}
+    assert body["previous_period"] == {"start": "2018-08-23", "end": "2018-09-19"}
+    assert body["is_default_period"] is True
+    assert body["latest_order_date"] == "2018-10-17"
+    assert (body["total"], body["previous_total"], body["change_percent"]) == (1, 1, 0.0)
+    assert len(body["daily"]) == 28
+    assert body["daily"][-1] == {"date": "2018-10-17", "orders": 1}
+
+
+def test_br2_figures_follow_requested_period(client, api_db):
+    """BR2: an explicit period changes every figure and the previous period."""
+    api_db([
+        ("p", "2018-08-01 10:00:00", "delivered"),
+        ("a", "2018-08-02 10:00:00", "delivered"),
+        ("b", "2018-08-03 10:00:00", "canceled"),
+        ("late", "2018-10-17 10:00:00", "delivered"),
+    ])
+
+    body = client.get(URL, params={"start": "2018-08-02", "end": "2018-08-03"}).json()
+
+    assert body["period"] == {"start": "2018-08-02", "end": "2018-08-03", "days": 2}
+    assert body["previous_period"] == {"start": "2018-07-31", "end": "2018-08-01"}
+    assert body["is_default_period"] is False
+    assert (body["total"], body["previous_total"], body["change_percent"]) == (2, 1, 100.0)
+    assert body["daily"] == [{"date": "2018-08-02", "orders": 1}, {"date": "2018-08-03", "orders": 1}]
+
+
+def test_ac6_null_change_is_serialised_as_null(client, api_db):
+    """AC-6: with no earlier orders the API returns change_percent: null."""
+    api_db([("first", "2016-09-04 21:15:19", "delivered")])
+
+    body = client.get(URL, params={"start": "2016-09-04", "end": "2016-09-30"}).json()
+
+    assert body["previous_total"] == 0
+    assert body["change_percent"] is None
+
+
+def test_br2_start_after_end_is_rejected(client, api_db):
+    """BR2: start after end → 422 PERIOD_START_AFTER_END with the intent §11 message."""
+    api_db([("a", "2018-08-02 10:00:00", "delivered")])
+
+    response = client.get(URL, params={"start": "2018-08-28", "end": "2018-08-01"})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": {
+        "code": "PERIOD_START_AFTER_END",
+        "message": "The start date must be on or before the end date.",
+    }}
+
+
+@pytest.mark.parametrize("params", [{"start": "2018-08-01"}, {"end": "2018-08-28"}])
+def test_period_incomplete_is_rejected_via_api(client, api_db, params):
+    """Spec §8 PERIOD_INCOMPLETE: only one of start and end → 422."""
+    api_db([("a", "2018-08-02 10:00:00", "delivered")])
+
+    response = client.get(URL, params=params)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "PERIOD_INCOMPLETE"
+
+
+@pytest.mark.parametrize("value", ["2018-13-01", "yesterday", "2018/08/01"])
+def test_invalid_date_is_rejected(client, api_db, value):
+    """Spec §8 INVALID_DATE: a badly formed date → FastAPI's standard 422 validation body."""
+    api_db([("a", "2018-08-02 10:00:00", "delivered")])
+
+    response = client.get(URL, params={"start": value, "end": "2018-08-28"})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list)
+    assert detail[0]["loc"] == ["query", "start"]
+
+
+def test_unavailable_when_database_missing(client, tmp_path, monkeypatch):
+    """Spec §8 ORDER_DATA_UNAVAILABLE: no database file → 503 from get_db, unchanged string detail."""
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "missing.db"))
+
+    response = client.get(URL)
+
+    assert response.status_code == 503
+    assert "data:import" in response.json()["detail"]
+
+
+def test_unavailable_when_table_missing_via_api(client, api_db):
+    """Spec §8 ORDER_DATA_UNAVAILABLE: the orders table is not loaded → 503 with the code."""
+    api_db(with_orders_table=False)
+
+    response = client.get(URL)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": {
+        "code": "ORDER_DATA_UNAVAILABLE",
+        "message": "Order volumes are not available right now.",
+    }}
+
+
+def test_unavailable_when_no_orders_via_api(client, api_db):
+    """Spec §8 ORDER_DATA_UNAVAILABLE: an empty orders table → 503 with the code."""
+    api_db([])
+
+    response = client.get(URL, params={"start": "2018-08-01", "end": "2018-08-28"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "ORDER_DATA_UNAVAILABLE"
+
+
+def test_endpoint_is_stable_over_repeated_requests(client, api_db):
+    """The shared read-only connection works on every request, not just the first."""
+    api_db([("a", "2018-08-02 10:00:00", "delivered")])
+
+    statuses = {client.get(URL).status_code for _ in range(50)}
+
+    assert statuses == {200}
