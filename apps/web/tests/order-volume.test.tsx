@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   fetchOrderVolume,
@@ -10,6 +10,7 @@ import {
   type OrderVolume,
 } from "../src/features/orders/api.ts";
 import DailyOrdersChart from "../src/features/orders/DailyOrdersChart.tsx";
+import OrderVolumeSection from "../src/features/orders/OrderVolume.tsx";
 import PeriodFields from "../src/features/orders/PeriodFields.tsx";
 
 afterEach(() => {
@@ -317,5 +318,167 @@ describe("DailyOrdersChart", () => {
     expect(liveRegion(container).textContent).toBe("");
     expect(bars()).toHaveLength(1);
     expect(bars()[0].getAttribute("tabindex")).toBe("0");
+  });
+});
+
+// --- T8: OrderVolume --------------------------------------------------------------------
+
+const UNAVAILABLE = "Order volumes are not available right now.";
+const NO_EARLIER = "No earlier orders to compare";
+
+function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** The value shown under a figure's label, e.g. figure("Orders placed") → "1,643". */
+function figure(label: string): string | null | undefined {
+  return screen.getByText(label).nextElementSibling?.textContent;
+}
+
+function section(container: HTMLElement): HTMLElement {
+  return container.querySelector("section") as HTMLElement;
+}
+
+async function renderLoaded(...responses: Array<Response | Error | DOMException>) {
+  const fetchMock = stubFetch(...responses);
+  const view = render(<OrderVolumeSection />);
+  await waitFor(() => expect(section(view.container).getAttribute("aria-busy")).toBe("false"));
+  return { fetchMock, ...view };
+}
+
+describe("OrderVolume", () => {
+  test("loading: marks the section busy on first load, with empty figures and no loading text", async () => {
+    const pending = deferred();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(() => pending.promise));
+
+    const { container } = render(<OrderVolumeSection />);
+
+    expect(section(container).getAttribute("aria-busy")).toBe("true");
+    expect(figure("Orders placed")).toBe("");
+    expect(figure("Change from previous period")).toBe("");
+    expect(section(container).textContent).not.toMatch(/load/i);
+    await act(async () => pending.resolve(jsonResponse(200, volume())));
+    expect(section(container).getAttribute("aria-busy")).toBe("false");
+  });
+
+  test("AC-1: shows the total orders placed in the period", async () => {
+    const { fetchMock } = await renderLoaded(jsonResponse(200, volume({ is_default_period: true })));
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/orders/volume");
+    expect(figure("Orders placed")).toBe("1,643");
+    expect((screen.getByLabelText("Start date") as HTMLInputElement).value).toBe("2017-11-23");
+    expect((screen.getByLabelText("End date") as HTMLInputElement).value).toBe("2017-11-25");
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+  });
+
+  test("AC-1: a period without orders shows a total of 0", async () => {
+    await renderLoaded(jsonResponse(200, volume({
+      total: 0,
+      previous_total: 0,
+      change_percent: null,
+      daily: volume().daily.map((day) => ({ ...day, orders: 0 })),
+    })));
+
+    expect(figure("Orders placed")).toBe("0");
+  });
+
+  test("AC-2: shows the change as a signed whole number", async () => {
+    await renderLoaded(jsonResponse(200, volume({ change_percent: -98.48 })));
+    expect(figure("Change from previous period")).toBe("\u221298%");
+    cleanup();
+
+    await renderLoaded(jsonResponse(200, volume({ change_percent: 64.3 })));
+    expect(figure("Change from previous period")).toBe("+64%");
+  });
+
+  test("AC-6: shows 'No earlier orders to compare' and no percentage", async () => {
+    const { container } = await renderLoaded(jsonResponse(200, volume({ previous_total: 0, change_percent: null })));
+
+    expect(figure("Change from previous period")).toBe(NO_EARLIER);
+    expect(section(container).textContent).not.toContain("%");
+  });
+
+  test("unavailable: 503 or network failure shows only the unavailable message", async () => {
+    const failures = [
+      jsonResponse(503, { detail: { code: "ORDER_DATA_UNAVAILABLE", message: UNAVAILABLE } }),
+      new TypeError("Failed to fetch"),
+    ];
+    for (const failure of failures) {
+      const { container } = await renderLoaded(failure);
+
+      expect(section(container).textContent).toBe(UNAVAILABLE);
+      expect(screen.getByRole("alert").textContent).toBe(UNAVAILABLE);
+      expect(screen.queryByLabelText("Start date")).toBeNull();
+      expect(screen.queryAllByRole("button")).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  test("loading: marks the section busy and keeps the last figures while a new period loads", async () => {
+    const pending = deferred();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(200, volume()))
+      .mockImplementationOnce(() => pending.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<OrderVolumeSection />);
+    await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
+
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2017-11-24" } });
+
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/orders/volume?start=2017-11-24&end=2017-11-25");
+    expect(section(container).getAttribute("aria-busy")).toBe("true");
+    expect(figure("Orders placed")).toBe("1,643");
+    expect(section(container).querySelector("[data-dimmed]")).not.toBeNull();
+
+    const next = volume({
+      period: { start: "2017-11-24", end: "2017-11-25", days: 2 },
+      total: 1_176,
+      daily: volume().daily.slice(1),
+    });
+    await act(async () => pending.resolve(jsonResponse(200, next)));
+    expect(section(container).getAttribute("aria-busy")).toBe("false");
+    expect(figure("Orders placed")).toBe("1,176");
+    expect(section(container).querySelector("[data-dimmed]")).toBeNull();
+  });
+
+  test("BR2: an older answer never replaces a newer one", async () => {
+    const older = deferred();
+    const newer = deferred();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(200, volume()))
+      .mockImplementationOnce(() => older.promise)
+      .mockImplementationOnce(() => newer.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OrderVolumeSection />);
+    await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
+
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2017-11-24" } });
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2017-11-25" } });
+    expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true);
+
+    await act(async () => newer.resolve(jsonResponse(200, volume({ total: 0 }))));
+    await act(async () => older.resolve(jsonResponse(200, volume({ total: 1_176 }))));
+
+    expect(figure("Orders placed")).toBe("0");
+  });
+
+  test("BR2: the API's PERIOD_START_AFTER_END shows the message and keeps the last figures", async () => {
+    const fetchMock = stubFetch(
+      jsonResponse(200, volume()),
+      jsonResponse(422, { detail: { code: "PERIOD_START_AFTER_END", message: START_AFTER_END } }),
+    );
+    const { container } = render(<OrderVolumeSection />);
+    await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
+
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2017-11-30" } });
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(START_AFTER_END));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(section(container).getAttribute("aria-busy")).toBe("false");
+    expect(figure("Orders placed")).toBe("1,643");
   });
 });
