@@ -178,3 +178,82 @@ export async function fetchFulfilmentStages(period?: Period, signal?: AbortSigna
     throw new FulfilmentStagesError("unavailable");
   }
 }
+
+// --- delivery performance: the GET /api/orders/delivery contract (spec OV-03 §6.1) ------
+
+export interface DeliveredFigures {
+  on_time: number;
+  late: number;
+  /** on_time ÷ (on_time + late) × 100, unrounded; null when nothing was delivered (AC-26). */
+  on_time_rate: number | null;
+}
+
+export interface OpenFigures {
+  /** The day "past the promise" is measured on: always latest_order_date (BR15). */
+  reference_date: string;
+  /** Open orders 1 to no_outcome_after_days days past their promised day, whatever the period. */
+  overdue: number;
+  /** Open orders more than no_outcome_after_days days past their promised day (BR17). */
+  no_outcome: number;
+  no_outcome_after_days: number;
+}
+
+export interface DeliveryPerformance {
+  period: Period & { days: number };
+  is_default_period: boolean;
+  latest_order_date: string;
+  /** Orders placed in the period and delivered (BR19). */
+  delivered: DeliveredFigures;
+  /** The same for every period on the same data (AC-25). */
+  open: OpenFigures;
+}
+
+/** The only failure the delivery section distinguishes (spec OV-03 §8). */
+export type DeliveryPerformanceErrorKind = "unavailable";
+
+export class DeliveryPerformanceError extends Error {
+  readonly kind: DeliveryPerformanceErrorKind;
+
+  constructor(kind: DeliveryPerformanceErrorKind) {
+    super(kind);
+    this.name = "DeliveryPerformanceError";
+    this.kind = kind;
+  }
+}
+
+const DELIVERY_URL = "/api/orders/delivery";
+
+/**
+ * Fetch the delivery performance for a period, or for the default period when none is given.
+ *
+ * Every failure rejects with DeliveryPerformanceError("unavailable"), a 200 body without the
+ * delivered and open objects included (plan OV-03 A6), except an abort, which is rethrown
+ * unchanged so that callers can ignore it.
+ */
+export async function fetchDeliveryPerformance(period?: Period, signal?: AbortSignal): Promise<DeliveryPerformance> {
+  const url = period ? `${DELIVERY_URL}?${new URLSearchParams({ start: period.start, end: period.end })}` : DELIVERY_URL;
+
+  try {
+    const response = await fetch(url, { signal });
+    // A failed response is never shown, so its body is not read.
+    if (!response.ok) throw new DeliveryPerformanceError("unavailable");
+    const body: unknown = await response.json();
+    if (!hasObject(body, "delivered") || !hasObject(body, "open")) throw new DeliveryPerformanceError("unavailable");
+    return body as DeliveryPerformance;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    // DeliveryPerformanceError, network failures, unreadable JSON, and a missing response.
+    throw new DeliveryPerformanceError("unavailable");
+  }
+}
+
+function hasObject(body: unknown, key: string): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  const value = (body as Record<string, unknown>)[key];
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A rate (0–100) as a whole percentage, rounded half away from zero: "94%" (intent BR16). */
+export function formatRate(rate: number): string {
+  return `${formatCount(Math.round(rate))}%`;
+}

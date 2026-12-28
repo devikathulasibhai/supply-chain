@@ -4,7 +4,7 @@ title: View fulfilment status
 intent: tasks/work/OV-02/intent.md
 spec: tasks/work/OV-02/spec.md
 status: in-review
-version: 0.11
+version: 0.12
 author: Agent
 plan_approver: Devika
 release_approver: Shruthy
@@ -405,6 +405,7 @@ On approval the human sets status: `plan-approved`.
 | 2 | 2026-12-28 | Code review (T8), finding 2: after a failed request, the same period reported again by the order-volume section is not requested again (the effect depends on the start/end strings only), contrary to spec §6.2 ("a period that differs from the one it shows"). Fix: the effect depends on the reported `period` object; the `samePeriod` check still prevents repeat requests; regression test added. | minor (review finding → diff) | A defect in the code | — |
 | 3 | 2026-12-28 | Code review (T8), finding 3: when the order-volume section fails for a new period, the fulfilment section keeps the previous period's counts, undimmed, with no period shown. Spec §6.2 defines only the rejected-period case. | behaviour → spec (spec §13 OQ-S6) | Unclear behaviour (constitution.md §4.5.2); not fixed in the diff. Answered (a): the behaviour stays and is written into spec §6.2 (v0.8). | Devika, 2026-12-28 |
 | 4 | 2026-12-28 | T7 widened: CLAUDE.md also lists `/api/orders/volume` and drops "plain JSX"; `docs/architecture.md` and `docs/domain.md` are added to §7 and updated. A7 ("OV-02 does not edit them") no longer holds. | task change → plan-review | Devika's answers to OQ-P2 and OQ-P3 | Devika (answers), pending Gate 3 re-approval |
+| 5 | 2026-12-28 | Made by OV-03 (plan OV-03 T6): in `apps/web/tests/fulfilment-stages.test.tsx`, the BR3 test checks that the first two sections are order volume then fulfilment instead of expecting exactly 2 sections, and `routedFetch` answers paths other than `/api/orders/volume` and `/api/orders/stages` with 404 instead of a stages body. OV-02's code is unchanged. | test change (another feature's tests, constitution.md §4.3.4) | OV-03 adds a third section to the overview (OV-03 BR11), so BR3's exact count no longer holds and `/api/orders/delivery` would receive a stages body | Devika, 2026-12-28 (OV-03 plan §21 OQ-P2) |
 
 Review findings are recorded here too, with the stage each went back to: diff, plan, spec or intent (constitution.md §4.5).
 
@@ -499,3 +500,4 @@ Columns follow constitution.md §5. "Blocking" means it blocks Gate 3.
 | 2026-12-28 | 0.9 | plan-review → plan-approved | Devika | Status set to `plan-approved`. The Gate 3 row still reads v0.2; asked in session, Devika confirmed that her Gate 3 approval (Devika, 2026-12-28) covers v0.9, including §18 row 4. |
 | 2026-12-28 | 0.10 | plan-approved → in-progress | Agent | Resumed at T7 (widened). |
 | 2026-12-28 | 0.11 | in-progress → in-review | Agent | T7 (widened) and T8 done; all §16 evidence passes; M3 agent checks met. Left uncommitted with `pr: null` for the human to commit, push and open the pull request; Gate 4 is for the release approver. |
+| 2026-12-28 | 0.12 | — (in-review) | Agent | §18 row 5: the OV-02 BR3 test and `routedFetch` changed by OV-03 T6, as approved in OV-03 plan §21 OQ-P2. |
