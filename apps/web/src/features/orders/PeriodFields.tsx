@@ -36,27 +36,31 @@ export default function PeriodFields({ period, rejected, onChange }: PeriodField
 
   const messageId = `${id}-message`;
   return (
-    <div>
-      <label htmlFor={`${id}-start`}>Start date</label>{" "}
-      <input
-        id={`${id}-start`}
-        type="date"
-        value={draft.start}
-        aria-invalid={showMessage}
-        aria-describedby={showMessage ? messageId : undefined}
-        onChange={(event) => update({ ...draft, start: event.target.value })}
-      />{" "}
-      <label htmlFor={`${id}-end`}>End date</label>{" "}
-      <input
-        id={`${id}-end`}
-        type="date"
-        value={draft.end}
-        aria-invalid={showMessage}
-        aria-describedby={showMessage ? messageId : undefined}
-        onChange={(event) => update({ ...draft, end: event.target.value })}
-      />
+    <div className="period-fields">
+      <div className="field">
+        <label htmlFor={`${id}-start`}>Start date</label>
+        <input
+          id={`${id}-start`}
+          type="date"
+          value={draft.start}
+          aria-invalid={showMessage}
+          aria-describedby={showMessage ? messageId : undefined}
+          onChange={(event) => update({ ...draft, start: event.target.value })}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-end`}>End date</label>
+        <input
+          id={`${id}-end`}
+          type="date"
+          value={draft.end}
+          aria-invalid={showMessage}
+          aria-describedby={showMessage ? messageId : undefined}
+          onChange={(event) => update({ ...draft, end: event.target.value })}
+        />
+      </div>
       {showMessage && (
-        <p id={messageId} role="alert">
+        <p id={messageId} className="field-error" role="alert">
           {START_AFTER_END}
         </p>
       )}

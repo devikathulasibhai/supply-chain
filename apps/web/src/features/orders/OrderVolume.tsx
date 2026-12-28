@@ -57,8 +57,10 @@ export default function OrderVolume() {
 
   if (status === "unavailable") {
     return (
-      <section aria-busy={false}>
-        <p role="alert">{UNAVAILABLE}</p>
+      <section className="card" aria-busy={false}>
+        <p className="notice--error" role="alert">
+          {UNAVAILABLE}
+        </p>
       </section>
     );
   }
@@ -68,13 +70,21 @@ export default function OrderVolume() {
     data === null ? "" : data.change_percent === null ? NO_EARLIER : formatChange(data.change_percent);
 
   return (
-    <section aria-busy={loading}>
-      <div data-dimmed={loading && data !== null ? "" : undefined} style={{ opacity: loading && data !== null ? 0.5 : 1 }}>
-        <dl>
-          <dt>Orders placed</dt>
-          <dd>{data === null ? "" : formatCount(data.total)}</dd>
-          <dt>Change from previous period</dt>
-          <dd>{change}</dd>
+    <section className="card" aria-busy={loading}>
+      <div
+        className="order-volume"
+        data-dimmed={loading && data !== null ? "" : undefined}
+        style={{ opacity: loading && data !== null ? 0.5 : 1 }}
+      >
+        <dl className="order-volume__figures">
+          <div className="stat">
+            <dt>Orders placed</dt>
+            <dd>{data === null ? "" : formatCount(data.total)}</dd>
+          </div>
+          <div className="stat">
+            <dt>Change from previous period</dt>
+            <dd>{change}</dd>
+          </div>
         </dl>
         {data !== null && (
           <>

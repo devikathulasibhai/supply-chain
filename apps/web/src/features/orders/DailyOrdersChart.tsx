@@ -1,11 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { formatDayLine, type DailyCount } from "./api.ts";
 
-// Plain SVG, no chart library (spec §11). Colours from the dataviz reference palette:
-// series slot 1, primary text ink for the selected bar and focus ring, hairline baseline.
-const BAR = "#257de0";
-const SELECTED = "#191919";
-const BASELINE = "#e7e7e7";
+// Plain SVG, no chart library (spec §11). Colours come from the theme (styles/theme.css)
+// through the chart__ classes in styles/app.css.
 
 // viewBox units; the SVG stretches to the section's width.
 const SLOT = 10; // one day
@@ -48,16 +45,16 @@ export default function DailyOrdersChart({ daily }: DailyOrdersChartProps) {
   }
 
   return (
-    <div>
+    <div className="chart">
       <svg
+        className="chart__svg"
         role="group"
         viewBox={`0 0 ${width} ${HEIGHT}`}
         preserveAspectRatio="none"
         width="100%"
         height="200"
-        style={{ display: "block", overflow: "visible" }}
       >
-        <line x1={0} x2={width} y1={HEIGHT} y2={HEIGHT} stroke={BASELINE} vectorEffect="non-scaling-stroke" />
+        <line x1={0} x2={width} y1={HEIGHT} y2={HEIGHT} className="chart__baseline" vectorEffect="non-scaling-stroke" />
         {daily.map((day, index) => {
           const height = largest === 0 ? 0 : (day.orders / largest) * HEIGHT;
           const isSelected = day.date === selected?.date;
@@ -91,7 +88,7 @@ export default function DailyOrdersChart({ daily }: DailyOrdersChartProps) {
                 y={HEIGHT - height}
                 width={SLOT - GAP}
                 height={height}
-                fill={isSelected ? SELECTED : BAR}
+                className={isSelected ? "chart__bar chart__bar--selected" : "chart__bar"}
               />
               {focusedIndex === index && (
                 <rect
@@ -99,8 +96,7 @@ export default function DailyOrdersChart({ daily }: DailyOrdersChartProps) {
                   y={0.5}
                   width={SLOT - 1}
                   height={HEIGHT - 1}
-                  fill="none"
-                  stroke={SELECTED}
+                  className="chart__focus"
                   strokeWidth={2}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -109,7 +105,7 @@ export default function DailyOrdersChart({ daily }: DailyOrdersChartProps) {
           );
         })}
       </svg>
-      <p aria-live="polite">{selected ? formatDayLine(selected) : ""}</p>
+      <p className="chart__selection" aria-live="polite">{selected ? formatDayLine(selected) : ""}</p>
     </div>
   );
 }
