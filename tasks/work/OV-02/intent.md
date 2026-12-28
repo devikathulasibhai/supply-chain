@@ -2,7 +2,7 @@
 intent_id: OV-02
 title: View fulfilment status
 status: in-delivery
-version: 0.4
+version: 0.5
 owner: Devika
 created: 2026-12-28
 last_updated: 2026-12-28
@@ -290,3 +290,4 @@ Columns follow constitution.md §5. "Blocking" means it blocks Gate 1. Questions
 | 2026-12-28 | 0.2 | intent-review → intent-approved | Devika | Gate 1 checklist re-ticked; "Approved", Devika, 2026-12-28, v0.2 written in the Gate 1 table. All blocking questions answered. |
 | 2026-12-28 | 0.3 | intent-approved → in-delivery | Agent | Spec `tasks/work/OV-02/spec.md` created (status `spec-review`) and linked. No content change: §§1–13 are as approved at v0.2. |
 | 2026-12-28 | 0.4 | — (in-delivery) | Agent | Recorded Devika's answers to OQ-09, OQ-11 and OQ-12 in §14 (constitution.md §5.6): the proposed wordings in §11 are accepted as written, and OV-02 is open to anyone until sign-in exists. §§1–13 unchanged (read-only while in-delivery). |
+| 2026-12-28 | 0.5 | — (in-delivery) | Agent | Plan T7: implementation done through T6 and the M2 check signed off by Devika; `GET /api/orders/stages` added to CLAUDE.md. §§1–13 unchanged. |

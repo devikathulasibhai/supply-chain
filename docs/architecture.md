@@ -15,19 +15,19 @@ Evidence is cited as `path: symbol` or `path:line`. Paths are relative to the re
 The current document describes the empty scaffold. Much of what it says is no longer true:
 
 - **Database.** It says there is no database and no database code. The API now reads a SQLite file that an import command builds.
-- **Tests.** It says there are no tests or test runners. There are now 60 API tests (pytest) and 32 web tests (Vitest).
+- **Tests.** It says there are no tests or test runners. There are now 105 API tests (pytest) and 58 web tests (Vitest).
 - **Frontend.** It says the frontend is plain JSX that makes no API calls. It is now TypeScript and calls `GET /api/orders/volume`.
-- **Routes.** It says only `GET /api/health` exists. Two more routes exist, and an OpenAI connection module has been added.
+- **Routes.** It says only `GET /api/health` exists. Three more routes exist, and an OpenAI connection module has been added.
 
 **Where this code lives.** All of these changes are on the branch `feature/OV-01-order-volumes`, 15 commits ahead of `main`. `main` still holds only the scaffold commit (`38c7e4a create monorepo`), so for `main` the old document is still accurate. This revision describes the feature branch, including the uncommitted layout change noted in A2.
 
 > **Correction to the brief.** The brief asked for a request flow "from React through Express to SQLite" and a trace of a request-list or request-detail call.
 >
 > - **Confirmed:** There is no Express. The backend is Python FastAPI (`apps/api/pyproject.toml:5`). No JavaScript dependency or source file mentions `express`.
-> - **Confirmed:** There is no "request" resource and no list or detail endpoint. The API registers exactly three paths: `/api/health`, `/api/dataset` and `/api/orders/volume`. This was checked against its live OpenAPI schema. `GET /api/requests` returns 404 "Not Found".
+> - **Confirmed:** There is no "request" resource and no list or detail endpoint. The API registers exactly four paths: `/api/health`, `/api/dataset`, `/api/orders/volume` and `/api/orders/stages` (added by OV-02). The first three were checked against its live OpenAPI schema. `GET /api/requests` returns 404 "Not Found".
 > - **Confirmed:** The SQLite part of the brief is correct.
 >
-> §A4 therefore traces the one call the React app makes, `GET /api/orders/volume`, from the browser to SQLite and back.
+> §A4 therefore traces `GET /api/orders/volume` from the browser to SQLite and back; `GET /api/orders/stages` follows the same path (end of §A4).
 
 ---
 
@@ -63,10 +63,10 @@ The current document describes the empty scaffold. Much of what it says is no lo
   - `apps/api/app/core/`: settings (`config.py`) and the OpenAI connection (`llm.py`).
   - `apps/api/app/db/`: the table catalogue (`olist.py`), the importer (`importer.py`), the read-only connection dependency (`session.py`) and the dataset status route (`router.py`).
 - **Confirmed:** The frontend mirrors the business areas in `apps/web/src/features/`.
-  - `orders/` holds `api.ts`, `OrderVolume.tsx`, `PeriodFields.tsx` and `DailyOrdersChart.tsx`.
+  - `orders/` holds `api.ts`, `OrderVolume.tsx`, `PeriodFields.tsx`, `DailyOrdersChart.tsx` and `FulfilmentStages.tsx` (OV-02).
   - `inventory/`, `products/`, `shipments/` and `suppliers/` hold only `.gitkeep`.
   - An extra `assistant/` folder is empty and untracked.
-  - `src/pages/OverviewPage.tsx` holds the overview.
+  - `src/pages/OverviewPage.tsx` holds the overview: the order-volume section, then the fulfilment-status section, which follows the period the first one shows.
 - **Confirmed:** Several folders contain only placeholders: `infra/docker/`, `.github/workflows/`, `scripts/` and `apps/api/migrations/`.
 - **Confirmed:** Data files are kept out of git (`.gitignore`): the raw CSVs in `data/raw/` and the built database (`*.db`, default `data/olist.db`).
 - **Confirmed (uncommitted):** A styling change awaiting review adds three new files and wraps the page in a sidebar layout:
@@ -105,7 +105,7 @@ The current document describes the empty scaffold. Much of what it says is no lo
 
 ### A4. Request flow: `GET /api/orders/volume`
 
-This is the only call the React app makes. Every step below is **Confirmed** by the code and by running it:
+This is the first of the two calls the React app makes (the second, `GET /api/orders/stages`, is summarised after the diagram). Every step below is **Confirmed** by the code and by running it:
 - `curl http://localhost:5174/api/orders/volume` returned `period` 2018-09-20 to 2018-10-17, `total` 8, `previous_total` 527 and `change_percent` −98.48.
 - The automated tests cover each step (§A8).
 
@@ -146,6 +146,8 @@ flowchart LR
     A -->|"data, or start-after-end /<br/>unavailable error"| C
 ```
 
+`GET /api/orders/stages` (OV-02) follows the same path: `OverviewPage` passes the period the order-volume section shows to `apps/web/src/features/orders/FulfilmentStages.tsx`, which calls `fetchFulfilmentStages` (`api.ts`) → `router.py: fulfilment_stages` → `service.stage_counts`. It reuses `validate_period`, `latest_order_date`, `resolve_periods` and the same purchase-date bounds, so its five stage counts add up to the order-volume total, and assigns each order one stage with a single parameterised `CASE` (canceled or unavailable → Cancelled; otherwise the furthest recorded date). **Confirmed** by `apps/api/tests/test_fulfilment_stages.py` and `apps/web/tests/fulfilment-stages.test.tsx`.
+
 - **Confirmed:** Any unregistered path under `/api`, such as `/api/requests`, gets FastAPI's default 404 `{"detail":"Not Found"}`.
 - **Confirmed:** FastAPI's `/docs` and `/openapi.json` are served on port 8000, because `main.py` does not turn them off.
 - **Confirmed:** `/docs` is not reachable through the Vite port, because the proxy forwards only `/api`. Requesting `/docs` on the Vite port returns the app's own `index.html`.
@@ -162,7 +164,7 @@ flowchart LR
   - `get_db` opens the database with `mode=ro` (`apps/api/app/db/session.py:20`).
   - No route accepts a write (only `GET` routes are registered).
   - The only write path is the import command (§A6), which runs outside the web server.
-- **Confirmed:** The order-volume response contains only counts and dates, with no order, customer or seller identifiers (`apps/api/app/modules/orders/schemas.py: OrderVolume`).
+- **Confirmed:** The order-volume and fulfilment-stage responses contain only counts and dates, with no order, customer or seller identifiers (`apps/api/app/modules/orders/schemas.py: OrderVolume`).
 - **Open question:** Where should identity be established once it is needed: a gateway, FastAPI dependencies, or middleware? Should early versions use a simulated identity? (Domain guide §3.)
 
 ### A6. Database lifecycle
@@ -214,9 +216,9 @@ Results from running each command on 28 December 2026 on the feature branch, wit
 
 | Command | Run from | What it verifies | Result |
 |---|---|---|---|
-| `.venv/Scripts/python.exe -m pytest -q` | `apps/api` | All API tests: the import, the dataset route, health, the order-volume service and endpoint, and the OpenAI connection (with a fake client) | **Confirmed:** 60 passed, 0 failed |
+| `.venv/Scripts/python.exe -m pytest -q` | `apps/api` | All API tests: the import, the dataset route, health, the order-volume service and endpoint, and the OpenAI connection (with a fake client) | **Confirmed:** 105 passed, 0 failed (including the OV-02 fulfilment-stage service and endpoint) |
 | `npm run test:api` | repository root | The same tests, through uv | **Confirmed:** fails here: `uv` is not installed |
-| `npm run test:web` | repository root | All web tests (`apps/web/tests/`) | **Confirmed:** 31 passed, 1 failed. The failure is `BR1` in `order-volume.test.tsx`: it counts every button on the page, and the uncommitted layout adds a Menu button. At the last commit, all 32 pass. |
+| `npm run test:web` | repository root | All web tests (`apps/web/tests/`) | **Confirmed:** 58 passed, 0 failed (3 files). `BR1` was scoped to the order-volume section (OV-01 plan §18 row 2). |
 | `npm run typecheck` | repository root | TypeScript, including the tests (`tsc --noEmit`) | **Confirmed:** exit 0 |
 | `npm run build:web` | repository root | The frontend compiles and bundles | **Confirmed:** succeeds |
 | `npm run data:import` (or `.venv/Scripts/python.exe -m app.db.importer` from `apps/api`) | repository root | Rebuilds `data/olist.db` from `data/raw/` | **Confirmed** by the import tests. Not re-run for this document: it replaces the live database. |

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health` and `GET /api/dataset`.
+This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health`, `GET /api/dataset`, `GET /api/orders/volume` and `GET /api/orders/stages`.
 
 ## Commands
 
@@ -25,7 +25,7 @@ npm run data:import  # rebuild data/olist.db from the Olist CSVs in data/raw
 npm-workspaces monorepo with two apps:
 
 - `apps/api`: Python 3.12 FastAPI backend. Dependencies live in `apps/api/pyproject.toml` (uv, `package = false`, so it is not installed as a package; imports are rooted at `apps/api`, e.g. `app.main`).
-- `apps/web`: React 19 + Vite frontend (plain JSX, no TypeScript). It is the only npm workspace; the API is not part of the npm workspace.
+- `apps/web`: React 19 + Vite frontend (TypeScript, `strict`). It is the only npm workspace; the API is not part of the npm workspace.
 
 **How the two connect:** every backend route is mounted under an `/api` prefix via the `APIRouter` in `apps/api/app/main.py`. The Vite dev server proxies `/api` to `http://localhost:8000` (`apps/web/vite.config.js`), so frontend code should call relative `/api/...` URLs and never hard-code the backend host. New routers must be included under that `/api` router, not on `app` directly, or the proxy won't forward them.
 

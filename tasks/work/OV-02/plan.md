@@ -3,8 +3,8 @@ plan_id: OV-02
 title: View fulfilment status
 intent: tasks/work/OV-02/intent.md
 spec: tasks/work/OV-02/spec.md
-status: in-progress
-version: 0.5
+status: in-review
+version: 0.11
 author: Agent
 plan_approver: Devika
 release_approver: Shruthy
@@ -12,7 +12,7 @@ created: 2026-12-28
 last_updated: 2026-12-28
 branch: feature/OV-02-fulfilment-status
 pr: null
-current_task: T7
+current_task: null
 ---
 
 # View fulfilment status — Implementation Plan
@@ -96,7 +96,7 @@ Spec §§6.2 and 9 still carry the v0.1 wording, because the editor save at Gate
 | A4 | Commands run with `apps/api/.venv` instead of `uv`, which is not installed. | ☐ |
 | A5 | `data/olist.db` stays as checked on 2026-12-28 (99,441 orders, latest 2018-10-17), so intent §13 cases 2, 3 and 8 give the stated counts. | ☐ |
 | A6 | The App-level tests `BR1` and the AC-8 smoke test are not changed. With OV-02 they also mount the fulfilment section, which shows its unavailable state there because their `fetch` stubs give it no answer. | ☐ |
-| A7 | `docs/architecture.md` and `docs/domain.md` are proposed revisions awaiting review. OV-02 does not edit them (§19, OQ-P2). | ☐ |
+| A7 | ~~`docs/architecture.md` and `docs/domain.md` are proposed revisions awaiting review. OV-02 does not edit them.~~ Superseded by OQ-P2 (v0.9): OV-02 updates them in T7. | ☐ |
 | A8 | Before T1, `BR1` has been fixed in a separate OV-01 change (OQ-S3, OQ-P4), and the §4 web baseline is re-run and recorded here with 32 passed / 0 failed. If it is not, T1 does not start. | ☐ |
 
 ## 4. Pre-flight baseline
@@ -154,7 +154,9 @@ The page is wired up last, so each piece passes its own tests before the overvie
 | `apps/web/src/features/orders/OrderVolume.tsx` | modify | Optional `onPeriodShown` prop | T6 |
 | `apps/web/src/pages/OverviewPage.tsx` | modify | Shown-period state; render `FulfilmentStages` below `OrderVolume` | T6 |
 | `apps/web/tests/fulfilment-stages.test.tsx` | new | UI tests (§9) | T4, T5, T6 |
-| `CLAUDE.md` | modify | Add `GET /api/orders/stages` to the working endpoints | T7 |
+| `CLAUDE.md` | modify | Working endpoints: add `GET /api/orders/volume` and `GET /api/orders/stages`; replace "plain JSX, no TypeScript" with TypeScript (OQ-P3) | T7 |
+| `docs/architecture.md` | modify | Add `GET /api/orders/stages` beside `/api/orders/volume` (the registered paths, §A3/§A4) and the fulfilment section in §A2; update the test counts in §A8 (OQ-P2) | T7 |
+| `docs/domain.md` | modify | Describe the fulfilment-status section and its stage rules (OV-02 BR6–BR10) as built; remove "Showing orders by stage" from §9 (OQ-P2) | T7 |
 | `tasks/work/OV-02/plan.md` | modify | Part C evidence, `current_task`, handoff, change log | T1–T8 |
 | `tasks/work/OV-02/spec.md` | modify | Change log entry (spec §15) | T7 |
 | `tasks/work/OV-02/intent.md` | modify | Change log entry (intent §16) | T7 |
@@ -173,8 +175,8 @@ All commands run in Git Bash. `apps/api` commands run from `apps/api`; all other
 | T4 | Write the tests first, then add to `api.ts`: the `FulfilmentStages` and `StageKey` types, `STAGE_LABELS` (BR6 names), `FulfilmentStagesError` (kind `"unavailable"`), and `fetchFulfilmentStages(period?, signal?)` calling the relative `/api/orders/stages`. Any non-2xx, network or JSON failure maps to `"unavailable"`; an abort is rethrown unchanged. | spec §6.1, §6.2, §8; BR6; AC-16 | `api.ts`, `fulfilment-stages.test.tsx` | T3 | `npm run test:web -- tests/fulfilment-stages.test.tsx -t "api"` → all selected pass, 0 failed; `npm run typecheck` → exit 0 |☑ |
 | T5 | Write the tests first, then add `FulfilmentStages({ period })` and its styles. It covers: <br>• the request rules (default period when none is given; refetch only for a different period; abort older requests) <br>• loading (`aria-busy`, last counts kept and dimmed) <br>• error: only "Fulfilment status is not available right now.", with `role="alert"` <br>• success: heading "Fulfilment status", a `dl` of the five BR6 names and counts, then the note "Olist does not record when an order was cancelled, so cancelled and unavailable orders are counted as Cancelled by their status." <br>• no interactive elements | spec §6.2, §10; S1–S3; AC-9, AC-11, AC-12, AC-15, AC-16, AC-20 | `FulfilmentStages.tsx`, `app.css`, `fulfilment-stages.test.tsx` | T4 | `npm run test:web -- tests/fulfilment-stages.test.tsx -t "section"` → all selected pass, 0 failed |☑ |
 | T6 | Add the optional `onPeriodShown` prop to `OrderVolume`, called with `data.period` after each successful response and never on a rejected period. Make `OverviewPage` hold the shown period and render `FulfilmentStages` below `OrderVolume`. Write the integration tests first. | spec §4, §6.2; BR3, BR5; AC-10, AC-17 | `OrderVolume.tsx`, `OverviewPage.tsx`, `fulfilment-stages.test.tsx` | T5 | `npm run test:web` → 0 failed (including `BR1` and the AC-8 smoke test, unchanged); `npm run typecheck` → exit 0; `npm run build:web` → success |☑ |
-| T7 | Update the project docs listed in §19. | §19 | `CLAUDE.md`, `intent.md`, `spec.md`, `plan.md` | T6 | `grep -n "GET /api/orders/stages" CLAUDE.md` → one match in "Project state"; §19 boxes ticked; docs reviewed against §17 | ☐ |
-| T8 | Run the full quality gates and the intent evaluation cases, check the running app by hand, read the full diff, and run the `code-review` skill on it (`security-review` too, as the change adds SQL). | §16; intent §13; constitution.md §4.4–4.5 | — | T7 | All §16.2 checks match or beat §4; all intent §13 cases pass; review findings fixed or routed back (§18) | ☐ |
+| T7 | Update the project docs listed in §19, as widened by OQ-P2 and OQ-P3. | §19 | `CLAUDE.md`, `docs/architecture.md`, `docs/domain.md`, `intent.md`, `spec.md`, `plan.md` | T6 | `grep -n "GET /api/orders/volume" CLAUDE.md` and `grep -n "GET /api/orders/stages" CLAUDE.md docs/architecture.md` → a match in each; `grep -n "plain JSX" CLAUDE.md` → none; `grep -n "Showing orders by stage" docs/domain.md` → none; §19 boxes ticked; docs reviewed against §17 | ☑ |
+| T8 | Run the full quality gates and the intent evaluation cases, check the running app by hand, read the full diff, and run the `code-review` skill on it (`security-review` too, as the change adds SQL). | §16; intent §13; constitution.md §4.4–4.5 | — | T7 | All §16.2 checks match or beat §4; all intent §13 cases pass; review findings fixed or routed back (§18) | ☑ |
 
 **T2 detail**
 
@@ -319,14 +321,18 @@ On approval the human sets status: `plan-approved`.
 | 2026-12-28 | T4 | Tests written first: `-t "api"` → 6 failed (`fetchFulfilmentStages is not a function`). Then types, `STAGE_LABELS`, `FulfilmentStagesError` and `fetchFulfilmentStages` added to `api.ts`; existing exports unchanged. → 6 passed; typecheck exit 0. | ☑ Pass ☐ Fail | — |
 | 2026-12-28 | T5 | Tests written before the component, but not run against its absence (the import would fail the whole file). `FulfilmentStages.tsx` and `.fulfilment*` styles added. `-t "section"` → 13 passed; typecheck exit 0. | ☑ Pass ☐ Fail | — |
 | 2026-12-28 | T6 | Tests written first: `-t "OverviewPage"` → 4 failed, 1 passed (the failure case already held). Then optional `onPeriodShown` (read through a ref) in `OrderVolume.tsx`, and `OverviewPage` wiring. Full web run → 56 passed / 0 failed (32 existing, `BR1` and AC-8 smoke unchanged, + 24 new), no warnings or unhandled errors; typecheck exit 0; build success (JS 227.05 kB, gzip 71.14 kB; CSS 7.02 kB). | ☑ Pass ☐ Fail | — |
+| 2026-12-28 | T7 | M2 signed off by Devika. `GET /api/orders/stages` added to CLAUDE.md (`grep` → line 7); intent v0.5 and spec v0.6 change-log entries added; §19 ticked except the two N/A docs (OQ-P2 open). | ☑ Pass ☐ Fail | — |
+| 2026-12-28 | T8 | Final checks: API 105 passed; web 56 passed; typecheck exit 0; build success. Intent cases 2, 3, 8 on `data/olist.db` match exactly and equal `/api/orders/volume` totals. Diff read: no debug code, secrets or unbound SQL. `code-review`: 3 findings (§18 rows 1–3). Rows 1–2 fixed test-first (2 new tests failed, then passed): web 58 passed / 0 failed; typecheck exit 0. Row 3 sent back to the spec (OQ-S6). `security-review`: no findings. | ☑ Pass ☐ Fail (after OQ-S6, below) | — |
+| 2026-12-28 | T7 (widened) | OQ-P2, OQ-P3 answered; plan v0.9 approved by Devika. CLAUDE.md: `/api/orders/volume` and `/api/orders/stages` listed, "plain JSX" replaced with TypeScript. `docs/architecture.md`: four paths, the fulfilment section, the stages request flow, test counts 105 / 58. `docs/domain.md`: new §5a (fulfilment status), §1, §6, §7 updated, "Showing orders by stage" removed from §9. Verification greps: as expected. | ☑ Pass ☐ Fail | — |
+| 2026-12-28 | T8 (re-run) | OQ-S6 answered (a): no code change. Re-run after T7: API 105 passed / 0 failed; web 58 passed / 0 failed; typecheck exit 0; build success (JS 227.04 kB, gzip 71.14 kB). Docs read against §17. | ☑ Pass ☐ Fail | — |
 
 ## 15. Milestone sign-offs
 
 | Milestone | Exit criteria met | Evidence | Signed off by | Date |
 |---|---|---|---|---|
 | M1 | ☑ | §14 rows T1–T3: API 105 passed / 0 failed; intent case 2 on `data/olist.db` | agent: exit criteria met | 2026-12-28 |
-| M2 | ☑ | §14 rows T4–T6: web 56 passed / 0 failed; typecheck exit 0; build success | Pending: a human looks at the running overview (§6) | |
-| M3 | ☐ | | | |
+| M2 | ☑ | §14 rows T4–T6: web 56 passed / 0 failed; typecheck exit 0; build success; running overview checked by Devika | Devika ("M2 ok", in session) | 2026-12-28 |
+| M3 | ☑ | §14 T7–T8 rows; §16.1–16.3 all pass; code review (§18 rows 1–3) and security review (no findings) done | agent: exit criteria met; human sign-off is Gate 4 (Shruthy) | 2026-12-28 |
 
 ## 16. Verification evidence
 
@@ -334,42 +340,42 @@ On approval the human sets status: `plan-approved`.
 
 | AC | Test (from §9) | Result | Evidence |
 |---|---|---|---|
-| AC-9 | §9 AC-9 rows | ☐ Pass ☐ Fail | |
-| AC-10 | §9 AC-10 rows | ☐ Pass ☐ Fail | |
-| AC-11 | §9 AC-11 rows | ☐ Pass ☐ Fail | |
-| AC-12 | §9 AC-12 row | ☐ Pass ☐ Fail | |
-| AC-14 | §9 AC-14 row | ☐ Pass ☐ Fail | |
-| AC-15 | §9 AC-15 row | ☐ Pass ☐ Fail | |
-| AC-16 | §9 AC-16 rows | ☐ Pass ☐ Fail | |
-| AC-17 | §9 AC-17 rows | ☐ Pass ☐ Fail | |
-| AC-18 | §9 AC-18 row | ☐ Pass ☐ Fail | |
-| AC-19 | §9 AC-19 row | ☐ Pass ☐ Fail | |
-| AC-20 | §9 AC-20 row and manual check | ☐ Pass ☐ Fail | |
+| AC-9 | §9 AC-9 rows | ☑ Pass ☐ Fail | `test_service_ac9…` and "AC-9 section" pass; cases 3 and 8 on `data/olist.db` |
+| AC-10 | §9 AC-10 rows | ☑ Pass ☐ Fail | `test_service_ac10…` and "AC-10 overview" pass; totals 8 / 6,493 / 99,441 = `/api/orders/volume` |
+| AC-11 | §9 AC-11 rows | ☑ Pass ☐ Fail | `test_service_ac11…` and "AC-11 section" pass; case 2 shows four zeros |
+| AC-12 | §9 AC-12 row | ☑ Pass ☐ Fail | "AC-12 section" passes |
+| AC-14 | §9 AC-14 row | ☑ Pass ☐ Fail | `test_service_ac14…` passes |
+| AC-15 | §9 AC-15 row | ☑ Pass ☐ Fail | "AC-15 section" passes |
+| AC-16 | §9 AC-16 rows | ☑ Pass ☐ Fail | API unavailable tests and "AC-16 section/api" pass |
+| AC-17 | §9 AC-17 rows | ☑ Pass ☐ Fail | Existing suites pass unchanged (API 105, web 58 incl. `BR1` and AC-8) |
+| AC-18 | §9 AC-18 row | ☑ Pass ☐ Fail | `test_service_ac18…` passes |
+| AC-19 | §9 AC-19 row | ☑ Pass ☐ Fail | `test_service_ac19…` passes |
+| AC-20 | §9 AC-20 row and manual check | ☑ Pass ☐ Fail | "AC-20 section" passes; clicking checked by Devika at M2 |
 
 ### 16.2 Final quality gates
 
 | Check | Command | Before (§4) | After | Regression? |
 |---|---|---|---|---|
 | Lint | — | N/A | N/A | — |
-| Tests (API) | `.venv/Scripts/python.exe -m pytest -q` | 60 passed / 0 failed | | |
-| Tests (web) | `npm run test:web` | 32 passed / 0 failed (after the A8 fix; 31 / 1 before it) | | |
-| Typecheck | `npm run typecheck` | exit 0 | | |
-| Build | `npm run build:web` | success | | |
-| Manual check of the running app | §10 Run | N/A | | |
+| Tests (API) | `.venv/Scripts/python.exe -m pytest -q` | 60 passed / 0 failed | 105 passed / 0 failed | No |
+| Tests (web) | `npm run test:web` | 32 passed / 0 failed (after the A8 fix; 31 / 1 before it) | 58 passed / 0 failed (after the review fixes) | No |
+| Typecheck | `npm run typecheck` | exit 0 | exit 0 | No |
+| Build | `npm run build:web` | success | success after the review fixes: JS 227.04 kB (gzip 71.14 kB), CSS 7.02 kB | No |
+| Manual check of the running app | §10 Run | N/A | Devika checked the running overview at M2. Agent: through Vite (port 5174) `/api/orders/stages?start=2018-08-01&end=2018-08-28` → case 3 counts; `/api/health` ok | No |
 
 ### 16.3 Intent test evaluation cases
 
 | Case (intent §13) | Ideal output | Actual output | Result |
 |---|---|---|---|
-| 1 | Awaiting approval 1, With seller 1, With carrier 1, Delivered 1, Cancelled 1; total 5 | | ☐ Pass ☐ Fail |
-| 2 | Cancelled 8, the other four 0 and visible; total 8 | | ☐ Pass ☐ Fail |
-| 3 | 0 / 23 / 47 / 6,340 / 83; total 6,493 = OV-01 total | | ☐ Pass ☐ Fail |
-| 4 | "delivered" with a carrier date and no delivery date → With carrier | | ☐ Pass ☐ Fail |
-| 5 | The unavailable message, no counts | | ☐ Pass ☐ Fail |
-| 6 | OV-01, health and dataset unchanged | | ☐ Pass ☐ Fail |
-| 7 | Cancelled 2, Delivered 1 | | ☐ Pass ☐ Fail |
-| 8 | 5 / 618 / 1,114 / 96,470 / 1,234; total 99,441 | | ☐ Pass ☐ Fail |
-| 9 | Clicking, tapping or pressing Enter on a stage opens nothing | | ☐ Pass ☐ Fail |
+| 1 | Awaiting approval 1, With seller 1, With carrier 1, Delivered 1, Cancelled 1; total 5 | `test_service` case-1 fixture test passes | ☑ Pass ☐ Fail |
+| 2 | Cancelled 8, the other four 0 and visible; total 8 | default: [0, 0, 0, 0, 8], total 8 = volume 8 | ☑ Pass ☐ Fail |
+| 3 | 0 / 23 / 47 / 6,340 / 83; total 6,493 = OV-01 total | [0, 23, 47, 6,340, 83], total 6,493 = volume 6,493 | ☑ Pass ☐ Fail |
+| 4 | "delivered" with a carrier date and no delivery date → With carrier | `test_service_ac14…` passes | ☑ Pass ☐ Fail |
+| 5 | The unavailable message, no counts | unavailable tests pass | ☑ Pass ☐ Fail |
+| 6 | OV-01, health and dataset unchanged | existing suites pass; `/api/health` ok; `/api/dataset` 200 | ☑ Pass ☐ Fail |
+| 7 | Cancelled 2, Delivered 1 | `test_service_ac18…`/`ac19…` pass | ☑ Pass ☐ Fail |
+| 8 | 5 / 618 / 1,114 / 96,470 / 1,234; total 99,441 | [5, 618, 1,114, 96,470, 1,234], total 99,441 = volume | ☑ Pass ☐ Fail |
+| 9 | Clicking, tapping or pressing Enter on a stage opens nothing | "AC-20 section" passes; checked by Devika at M2 | ☑ Pass ☐ Fail |
 
 ## 17. Files actually changed
 
@@ -386,32 +392,39 @@ On approval the human sets status: `plan-approved`.
 | `apps/web/src/pages/OverviewPage.tsx` | modify | Yes | — |
 | `apps/web/tests/fulfilment-stages.test.tsx` | new | Yes | — |
 | `apps/web/tests/order-volume.test.tsx` | modify | No: OV-01's file, changed before T1 | OV-01 plan §18 row 2 (A8) |
+| `CLAUDE.md` | modify (T7) | Yes | — |
+| `tasks/work/OV-02/intent.md`, `spec.md` | modify (T7) | Yes | — |
+| `apps/web/src/features/orders/FulfilmentStages.tsx`, `apps/web/tests/fulfilment-stages.test.tsx` | modify again (T8 review fixes) | Yes | §18 rows 1–2 |
+| `docs/architecture.md`, `docs/domain.md` | modify (T7, widened) | Yes (from v0.9) | §18 row 4 |
 
 ## 18. Deviations
 
 | # | Date | Deviation | Type | Reason | Approved by |
 |---|---|---|---|---|---|
-| — | — | None yet | — | — | — |
+| 1 | 2026-12-28 | Code review (T8), finding 1: returning to the period already on screen while another request is in flight aborts that request and returns early, leaving the section `loading` (dimmed, `aria-busy`) for good. Fix: set `ready` in the early-return branch; regression test added. | minor (review finding → diff) | A defect in the code (constitution.md §4.5.2) | — |
+| 2 | 2026-12-28 | Code review (T8), finding 2: after a failed request, the same period reported again by the order-volume section is not requested again (the effect depends on the start/end strings only), contrary to spec §6.2 ("a period that differs from the one it shows"). Fix: the effect depends on the reported `period` object; the `samePeriod` check still prevents repeat requests; regression test added. | minor (review finding → diff) | A defect in the code | — |
+| 3 | 2026-12-28 | Code review (T8), finding 3: when the order-volume section fails for a new period, the fulfilment section keeps the previous period's counts, undimmed, with no period shown. Spec §6.2 defines only the rejected-period case. | behaviour → spec (spec §13 OQ-S6) | Unclear behaviour (constitution.md §4.5.2); not fixed in the diff. Answered (a): the behaviour stays and is written into spec §6.2 (v0.8). | Devika, 2026-12-28 |
+| 4 | 2026-12-28 | T7 widened: CLAUDE.md also lists `/api/orders/volume` and drops "plain JSX"; `docs/architecture.md` and `docs/domain.md` are added to §7 and updated. A7 ("OV-02 does not edit them") no longer holds. | task change → plan-review | Devika's answers to OQ-P2 and OQ-P3 | Devika (answers), pending Gate 3 re-approval |
 
 Review findings are recorded here too, with the stage each went back to: diff, plan, spec or intent (constitution.md §4.5).
 
 ## 19. Documentation impact
 
-- [ ] CLAUDE.md: add `GET /api/orders/stages` to "Working endpoints".
-- [ ] docs/architecture.md: N/A — an uncommitted proposed revision is under review; not edited by OV-02 (A7, OQ-P2).
-- [ ] docs/domain.md: N/A — as above (A7, OQ-P2).
-- [ ] Intent change log (intent §16): entry added.
-- [ ] Spec change log (spec §15): entry added.
+- [x] CLAUDE.md: `GET /api/orders/volume` and `GET /api/orders/stages` in "Working endpoints"; frontend described as TypeScript (OQ-P3).
+- [x] docs/architecture.md: the stages endpoint (four paths), the fulfilment section, its request flow and the test counts 105 / 58 (OQ-P2).
+- [x] docs/domain.md: new §5a (fulfilment status and its stage rules); §§1, 6, 7 updated; "Showing orders by stage" removed from §9 (OQ-P2).
+- [x] Intent change log (intent §16): entry added (v0.5).
+- [x] Spec change log (spec §15): entry added (v0.6).
 
 ## 20. Session handoff
 
 | Field | Value |
 |---|---|
-| Last completed task | T6 (M2 checks green) |
-| Next task | T7, after a human has looked at the running overview (M2 pause) |
-| Working tree state | Uncommitted on `feature/OV-02-fulfilment-status`: the §17 files, `tasks/work/OV-02/`, the OV-01 plan §18 row 2 change, plus the files listed in §4 |
-| Failing checks | None |
-| Notes | Run: `cd apps/api && .venv/Scripts/python.exe -m uvicorn app.main:app --reload`, and `npm run dev:web` from the root. |
+| Last completed task | T8 |
+| Next task | None: Gate 4 (release approver Shruthy) after the human commits, pushes and opens the pull request |
+| Working tree state | Uncommitted on `feature/OV-02-fulfilment-status`: `CLAUDE.md`, `docs/architecture.md`, `docs/domain.md`, `FulfilmentStages.tsx`, `fulfilment-stages.test.tsx`, `tasks/work/OV-02/*` (some parts staged by the user); untracked `tasks/work/OV-03/`. The OV-02 code itself was committed by the user in `3bed91e`, together with `constitution.md`, the sdd skill and the docs revisions. |
+| Failing checks | None (API 105, web 58, typecheck 0, build success) |
+| Notes | `pr: null`: set it when the pull request link is given. OV-03 waits for this plan to be `in-review` (OV-03 plan §21 OQ-P3), which it now is. Open, non-blocking: OQ-S5 (versioning). |
 
 ---
 
@@ -446,9 +459,10 @@ Columns follow constitution.md §5. "Blocking" means it blocks Gate 3.
 |---|---|---|---|---|---|---|---|
 | OQ-S3 (spec) | The web test `BR1` already fails (§4). Proposed: leave it unchanged and treat it as a known failure in OV-02. Fixing an OV-01 test is outside OV-02's scope (constitution.md §4.3.4). Or should it be fixed first, separately? | It decides the expected result of T6 and T8 and the regression rule in §9. | blocking | Agent / 2026-12-28 | Technical reviewer | answered | Devika, 2026-12-28: fix it first, separately. OV-02 stops at Gate 3 until `BR1` is fixed in a separate OV-01 change; OV-02 then expects every web test to pass. → A8, OQ-P4, §§6, 8, 9, 12. |
 | OQ-P1 | Who are the plan approver (Gate 3, technical reviewer) and the release approver (Gate 4)? Both fields are blank because no one was named. | Gates 3 and 4 cannot be recorded without them. | blocking | Agent / 2026-12-28 | Technical reviewer | answered | Devika, 2026-12-28: plan approver Devika; release approver Shruthy (set in the front matter by Devika). |
-| OQ-P2 | `docs/architecture.md` and `docs/domain.md` are uncommitted proposed revisions. Should OV-02 add its endpoint and stage rules to them, or leave them for the reviewers of those revisions? Proposed: leave them (A7). | §19 and T7. | non-blocking: does not change the code; needed before Gate 4 | Agent / 2026-12-28 | Technical reviewer | open | |
-| OQ-P3 | CLAUDE.md lists only `/api/health` and `/api/dataset` as working endpoints, and says the frontend is plain JSX. OV-01's own doc task (OV-01 plan T10) is unticked. Should T7 also add `/api/orders/volume` and fix the JSX line, or only add OV-02's endpoint? Proposed: only OV-02's endpoint. | The size of T7. | non-blocking: docs only; needed before Gate 4 | Agent / 2026-12-28 | Technical reviewer | open | |
+| OQ-P2 | `docs/architecture.md` and `docs/domain.md` are uncommitted proposed revisions. Should OV-02 add its endpoint and stage rules to them, or leave them for the reviewers of those revisions? Proposed: leave them (A7). | §19 and T7. | non-blocking: does not change the code; needed before Gate 4 | Agent / 2026-12-28 | Technical reviewer | answered | Devika, 2026-12-28: yes, OV-02 adds its endpoint and stage rules to `docs/architecture.md` and `docs/domain.md`. → §7, T7, §19, §18 row 4; A7 superseded. |
+| OQ-P3 | CLAUDE.md lists only `/api/health` and `/api/dataset` as working endpoints, and says the frontend is plain JSX. OV-01's own doc task (OV-01 plan T10) is unticked. Should T7 also add `/api/orders/volume` and fix the JSX line, or only add OV-02's endpoint? Proposed: only OV-02's endpoint. | The size of T7. | non-blocking: docs only; needed before Gate 4 | Agent / 2026-12-28 | Technical reviewer | answered | Devika, 2026-12-28: yes, T7 also adds `/api/orders/volume` and fixes the JSX line in CLAUDE.md. → §7, T7, §19, §18 row 4. |
 | OQ-P4 | Blocker: `BR1` (`apps/web/tests/order-volume.test.tsx:490-499`) must be fixed in a separate OV-01 change, and the web baseline re-run with 32 passed / 0 failed (A8). Who makes that change, and under which OV-01 record (OV-01 plan §18)? | Gate 3 waits for it (OQ-S3). | blocking | Agent / 2026-12-28 | Technical lead | answered | Devika, 2026-12-28: the agent makes it, under OV-01 plan §18 row 2 (scoped to the order-volume section). Done; web tests 32 passed / 0 failed. |
+| OQ-S6 (spec) | Review finding 3 (§18 row 3): when the order-volume section fails for a new period, should the fulfilment section keep the last counts (as today), show the unavailable message, or show its counts dimmed? See spec §13. | It decides T8's last fix; constitution.md §2.2 (truthful figures). | blocking | Agent / 2026-12-28 | Technical lead | answered | Devika, 2026-12-28: (a) keep the last counts, and write that into the spec. Recorded in spec §13 and §6.2. No code change; §18 row 3 closed. |
 | OQ-S5 (spec) | Should approved artifacts move to version 1.0? | Version numbering only. | non-blocking: does not change the plan | Agent / 2026-12-28 | Product owner | open | |
 
 ## 22. References
@@ -478,3 +492,10 @@ Columns follow constitution.md §5. "Blocking" means it blocks Gate 3.
 | 2026-12-28 | 0.4 | plan-approved → in-progress | Agent | Branch `feature/OV-02-fulfilment-status` created from `488dc6a`; baseline as in §4 after the A8 fix. Work starts at T1. |
 | 2026-12-28 | 0.4 | — (in-progress) | Agent | T1–T3 done; M1 exit criteria met. Next: T4. |
 | 2026-12-28 | 0.5 | — (in-progress) | Agent | T4–T6 done; M2 checks green. Paused for the M2 human check. |
+| 2026-12-28 | 0.6 | plan-approved → in-progress | Agent | Devika set the status to `plan-approved` (Gate 3 still valid, v0.2) and confirmed "M2 ok" in session: M2 signed off (§15). Resumed at T7; status back to `in-progress`. |
+| 2026-12-28 | 0.7 | in-progress → on-hold | Agent | T7 done; T8 checks run and recorded (§14, §16). Code review findings 1–2 fixed in the diff; finding 3 is unclear behaviour, sent back to the spec as OQ-S6 (blocking), so T8 stops (constitution.md §5.5). Security review: no findings. |
+| 2026-12-28 | 0.8 | on-hold → in-progress | Agent | OQ-S6 answered by Devika (a): no code change; status restored to `in-progress` (as before the hold). T8 finishes once the spec (v0.8, `spec-review`) is re-approved, since the plan rules need the spec `spec-approved` or `in-delivery`. |
+| 2026-12-28 | 0.9 | in-progress → plan-review | Agent | Recorded Devika's answers to OQ-P2 and OQ-P3 (both yes). They widen T7 and add `docs/architecture.md` and `docs/domain.md` to §7 (§18 row 4), a file-list change, so the plan returns to `plan-review` (rule 4) and T7 is reopened (`current_task: T7`). No docs edited yet. Gate 3 needs re-confirming on v0.9. |
+| 2026-12-28 | 0.9 | plan-review → plan-approved | Devika | Status set to `plan-approved`. The Gate 3 row still reads v0.2; asked in session, Devika confirmed that her Gate 3 approval (Devika, 2026-12-28) covers v0.9, including §18 row 4. |
+| 2026-12-28 | 0.10 | plan-approved → in-progress | Agent | Resumed at T7 (widened). |
+| 2026-12-28 | 0.11 | in-progress → in-review | Agent | T7 (widened) and T8 done; all §16 evidence passes; M3 agent checks met. Left uncommitted with `pr: null` for the human to commit, push and open the pull request; Gate 4 is for the release approver. |
