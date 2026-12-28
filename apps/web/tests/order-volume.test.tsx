@@ -9,6 +9,7 @@ import {
   OrderVolumeError,
   type OrderVolume,
 } from "../src/features/orders/api.ts";
+import DailyOrdersChart from "../src/features/orders/DailyOrdersChart.tsx";
 import PeriodFields from "../src/features/orders/PeriodFields.tsx";
 
 afterEach(() => {
@@ -236,5 +237,85 @@ describe("PeriodFields", () => {
     expect(startField().value).toBe("2018-09-20");
     expect(endField().value).toBe("2018-10-17");
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// --- T7: DailyOrdersChart ---------------------------------------------------------------
+
+const DAY_23 = "23 November 2017: 467 orders";
+const DAY_24 = "24 November 2017: 1,176 orders";
+const DAY_25 = "25 November 2017: 0 orders";
+
+const bars = () => screen.getAllByRole("button");
+const barHeight = (bar: HTMLElement) => Number(bar.querySelector("[data-bar]")?.getAttribute("height"));
+const liveRegion = (container: HTMLElement) => container.querySelector('[aria-live="polite"]') as HTMLElement;
+
+describe("DailyOrdersChart", () => {
+  test("AC-3: draws one bar per day, including days with no orders, in date order", () => {
+    render(<DailyOrdersChart daily={volume().daily} />);
+
+    expect(bars().map((bar) => bar.getAttribute("aria-label"))).toEqual([DAY_23, DAY_24, DAY_25]);
+    // Scaled to the largest value: the busiest day is full height, the empty day has no height.
+    const [low, high, empty] = bars().map(barHeight);
+    expect(high).toBeGreaterThan(low);
+    expect(low).toBeGreaterThan(0);
+    expect(empty).toBe(0);
+  });
+
+  test("AC-3: a period without orders still draws one empty bar per day", () => {
+    const daily = ["2030-01-01", "2030-01-02", "2030-01-03", "2030-01-04"].map((date) => ({ date, orders: 0 }));
+
+    render(<DailyOrdersChart daily={daily} />);
+
+    expect(bars()).toHaveLength(4);
+    expect(bars().map(barHeight)).toEqual([0, 0, 0, 0]);
+    expect(bars()[0].getAttribute("aria-label")).toBe("1 January 2030: 0 orders");
+  });
+
+  test("AC-7: selecting a day by click shows its date and exact count", () => {
+    const { container } = render(<DailyOrdersChart daily={volume().daily} />);
+    expect(liveRegion(container).textContent).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: DAY_24 }));
+
+    expect(liveRegion(container).textContent).toBe(DAY_24);
+    expect(screen.getByRole("button", { name: DAY_24 }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: DAY_23 }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("AC-7: selecting a day by keyboard: Tab to the chart, arrows between days, Enter or Space", () => {
+    const { container } = render(<DailyOrdersChart daily={volume().daily} />);
+    // Only one bar is in the Tab order, so Tab reaches the chart once.
+    const tabbable = bars().filter((bar) => bar.getAttribute("tabindex") === "0");
+    expect(tabbable).toHaveLength(1);
+    tabbable[0].focus();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(DAY_23);
+
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(DAY_23);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(DAY_24);
+    expect(liveRegion(container).textContent).toBe("");
+
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(liveRegion(container).textContent).toBe(DAY_24);
+
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(DAY_25);
+    fireEvent.keyDown(document.activeElement!, { key: " " });
+    expect(liveRegion(container).textContent).toBe(DAY_25);
+    expect(bars().filter((bar) => bar.getAttribute("tabindex") === "0").map((bar) => bar.getAttribute("aria-label"))).toEqual([DAY_25]);
+  });
+
+  test("AC-7: a new period drops a selected day that is not in it", () => {
+    const { container, rerender } = render(<DailyOrdersChart daily={volume().daily} />);
+    fireEvent.click(screen.getByRole("button", { name: DAY_24 }));
+
+    rerender(<DailyOrdersChart daily={[{ date: "2018-08-01", orders: 5 }]} />);
+
+    expect(liveRegion(container).textContent).toBe("");
+    expect(bars()).toHaveLength(1);
+    expect(bars()[0].getAttribute("tabindex")).toBe("0");
   });
 });
