@@ -1,5 +1,8 @@
 from fastapi import APIRouter, FastAPI
 
+from app.db.router import router as dataset_router
+from app.modules.orders.router import router as orders_router
+
 app = FastAPI(title="Supply Chain API")
 
 # All routes live under /api so the Vite dev proxy (apps/web/vite.config.js)
@@ -12,4 +15,6 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+api.include_router(dataset_router)
+api.include_router(orders_router)
 app.include_router(api)
