@@ -5,6 +5,7 @@ Configuration comes from the environment (the repo-root .env is loaded by
 
 - ``OPENAI_API_KEY``: required.
 - ``OPENAI_MODEL``: the model to call, default ``gpt-6-luna``.
+- ``OPENAI_EMBEDDING_MODEL``: the embedding model, default ``text-embedding-3-small``.
 
 Use it from a route through the ``get_llm`` dependency, which answers 503 when
 the key is missing, or call ``chat_completion`` / ``get_llm_client`` from service
@@ -12,7 +13,7 @@ code. Tests replace ``get_llm`` with ``app.dependency_overrides`` or pass a fake
 client to ``chat_completion``.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from functools import lru_cache
 from typing import Any
 
@@ -20,7 +21,7 @@ import openai
 from fastapi import HTTPException, status
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
-from app.core.config import openai_api_key, openai_model
+from app.core.config import openai_api_key, openai_embedding_model, openai_model
 
 
 class LLMNotConfiguredError(RuntimeError):
@@ -67,3 +68,41 @@ def chat_completion(
         # Reasoning across tool turns needs the Responses API instead.
         params.setdefault("reasoning_effort", "none")
     return (client or get_llm_client()).chat.completions.create(messages=messages, **params)
+
+
+# DR-06 (spec tasks/work/OV-04/DR-06/spec.md §4, §6.4, §6.5): embeddings for the review index.
+EMBEDDING_DIMENSIONS = 256
+EMBEDDING_TIMEOUT_SECONDS = 10.0
+EMBEDDING_MAX_RETRIES = 1
+
+
+def create_embeddings(
+    texts: Sequence[str],
+    *,
+    client: openai.OpenAI | None = None,
+    model: str | None = None,
+    dimensions: int | None = None,
+    timeout: float = EMBEDDING_TIMEOUT_SECONDS,
+    max_retries: int = EMBEDDING_MAX_RETRIES,
+) -> list[list[float]]:
+    """Embed ``texts`` with the configured embedding model; one vector per text, in order.
+
+    By default each call waits at most 10 s with 1 retry (the request path, DR-06 spec
+    §6.5); the index build passes longer limits for its batches. API errors are raised
+    as the SDK's typed exceptions, as in ``chat_completion``.
+    """
+    texts = list(texts)
+    if not texts:
+        return []
+    limited = (client or get_llm_client()).with_options(
+        timeout=timeout, max_retries=max_retries
+    )
+    response = limited.embeddings.create(
+        model=model or openai_embedding_model(),
+        input=texts,
+        dimensions=dimensions or EMBEDDING_DIMENSIONS,
+    )
+    vectors = [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+    if len(vectors) != len(texts):
+        raise ValueError(f"{len(vectors)} embeddings for {len(texts)} texts")
+    return vectors

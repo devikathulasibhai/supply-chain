@@ -310,3 +310,135 @@ function isRiskSummary(body: unknown): body is RiskSummary {
 export function formatOrders(orders: number): string {
   return `${formatCount(orders)} ${orders === 1 ? "order" : "orders"}`;
 }
+
+// --- DR-06: evidence from past reviews, GET /api/risks/orders/{id}/review-evidence ------------
+// (spec tasks/work/OV-04/DR-06/spec.md §6.1, §6.2, §8)
+
+export type ReviewEvidenceStatus = "ready" | "sources_only" | "not_enough_reviews";
+
+export interface ReviewSource {
+  review_id: string;
+  answered_on: string;
+  score: number;
+  match: "seller" | "region";
+  /** The destination state for a region match, else null. */
+  region_state: string | null;
+  /** The comment as stored, with contact details replaced (spec §7 step 1). */
+  original_text: string;
+  /** AI-generated; null when the translation is missing. */
+  translation: string | null;
+}
+
+export interface SummarySentence {
+  text: string;
+  /** Review IDs, all of them in `sources`. */
+  source_ids: string[];
+}
+
+export interface ReviewEvidence {
+  order_id: string;
+  data_date: string;
+  status: ReviewEvidenceStatus;
+  seller_used: boolean;
+  relevant_reviews: number;
+  /** AI-generated and checked; null unless status is "ready". */
+  summary: SummarySentence[] | null;
+  summary_note: "unchecked" | null;
+  sources: ReviewSource[];
+}
+
+/** The two failures the evidence block tells apart (spec §8). */
+export type ReviewEvidenceErrorKind = "not_at_risk" | "unavailable";
+
+export class ReviewEvidenceError extends Error {
+  readonly kind: ReviewEvidenceErrorKind;
+
+  constructor(kind: ReviewEvidenceErrorKind) {
+    super(kind);
+    this.name = "ReviewEvidenceError";
+    this.kind = kind;
+  }
+}
+
+/** The relative URL for one order's evidence; the order ID is encoded as one path segment. */
+export function reviewEvidenceUrl(orderId: string): string {
+  return `/api/risks/orders/${encodeURIComponent(orderId)}/review-evidence`;
+}
+
+/**
+ * Fetch one order's review evidence. A 422 ORDER_NOT_AT_RISK rejects with "not_at_risk"; every
+ * other failure (503, network, unreadable JSON, a wrong-shape body) with "unavailable". An abort
+ * is rethrown unchanged so that callers can ignore it.
+ */
+export async function fetchReviewEvidence(orderId: string, signal?: AbortSignal): Promise<ReviewEvidence> {
+  try {
+    const response = await fetch(reviewEvidenceUrl(orderId), { signal });
+    if (response.status === 422 && (await errorCode(response)) === "ORDER_NOT_AT_RISK") {
+      throw new ReviewEvidenceError("not_at_risk");
+    }
+    if (!response.ok) throw new ReviewEvidenceError("unavailable");
+    const body: unknown = await response.json();
+    if (!isReviewEvidence(body)) throw new ReviewEvidenceError("unavailable");
+    return body;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    if (error instanceof ReviewEvidenceError) throw error;
+    throw new ReviewEvidenceError("unavailable");
+  }
+}
+
+async function errorCode(response: Response): Promise<unknown> {
+  try {
+    const body = (await response.json()) as { detail?: { code?: unknown } } | null;
+    return body?.detail?.code;
+  } catch {
+    return undefined;
+  }
+}
+
+const EVIDENCE_STATUSES: readonly string[] = ["ready", "sources_only", "not_enough_reviews"];
+
+function isReviewSource(value: unknown): value is ReviewSource {
+  if (typeof value !== "object" || value === null) return false;
+  const source = value as Partial<ReviewSource>;
+  return (
+    typeof source.review_id === "string" &&
+    typeof source.answered_on === "string" &&
+    typeof source.score === "number" &&
+    (source.match === "seller" || source.match === "region") &&
+    (source.region_state === null || typeof source.region_state === "string") &&
+    typeof source.original_text === "string" &&
+    (source.translation === null || typeof source.translation === "string")
+  );
+}
+
+function isSummarySentence(value: unknown): value is SummarySentence {
+  if (typeof value !== "object" || value === null) return false;
+  const sentence = value as Partial<SummarySentence>;
+  return (
+    typeof sentence.text === "string" &&
+    Array.isArray(sentence.source_ids) &&
+    sentence.source_ids.every((id) => typeof id === "string")
+  );
+}
+
+function isReviewEvidence(body: unknown): body is ReviewEvidence {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Partial<ReviewEvidence>;
+  if (
+    typeof value.order_id !== "string" ||
+    typeof value.data_date !== "string" ||
+    typeof value.status !== "string" ||
+    !EVIDENCE_STATUSES.includes(value.status) ||
+    typeof value.seller_used !== "boolean" ||
+    typeof value.relevant_reviews !== "number" ||
+    !Array.isArray(value.sources) ||
+    !value.sources.every(isReviewSource)
+  ) {
+    return false;
+  }
+  if (value.status === "ready") {
+    return Array.isArray(value.summary) && value.summary.length > 0 && value.summary.every(isSummarySentence);
+  }
+  return value.summary === null;
+}

@@ -729,3 +729,70 @@ a:hover {
     transition: none;
   }
 }
+
+/* DR-06: evidence from past reviews, in the expanded row below the reasons (spec §6.2). */
+.review-evidence {
+  margin-top: var(--space-3);
+}
+
+.review-evidence__panel {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.review-evidence__panel > p {
+  margin: 0 0 var(--space-2);
+}
+
+.review-evidence__heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-base);
+}
+
+.review-evidence__ai {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+}
+
+.review-evidence__sentences,
+.review-evidence__sources {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-4);
+}
+
+.review-evidence__cites,
+.review-evidence__meta,
+.review-evidence__label,
+.review-evidence__limit {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.review-evidence__source + .review-evidence__source {
+  margin-top: var(--space-3);
+}
+
+.review-evidence__source p {
+  margin: 0;
+}
+
+.review-evidence__text {
+  margin-bottom: var(--space-1);
+}
+
+.review-evidence__text--missing {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.review-evidence__limit {
+  margin: 0;
+}

@@ -1,7 +1,7 @@
 ---
 intent_id: OV-13
 title: Clickable risk count and risk breakdown page
-status: in-delivery
+status: done
 version: 0.4
 owner: Devika
 created: 2026-12-29

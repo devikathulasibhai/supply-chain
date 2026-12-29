@@ -761,3 +761,129 @@ def risk_summary(db: sqlite3.Connection, as_of: date = DATA_DATE) -> RiskSummary
         overdue_orders=overdue,
         no_outcome_orders=no_outcome,
     )
+
+
+# --- DR-06: candidate reviews (spec tasks/work/OV-04/DR-06/spec.md §7 step 2, §6.4) ----
+
+# A review row is usable as evidence for one order when it has a comment, was answered
+# on or before D, and no row with the same review_id belongs to the order itself
+# (DR-06 intent BR60, BR62).
+_USABLE = """
+       TRIM(COALESCE(r.review_comment_message, '')) <> ''
+   AND substr(r.review_answer_timestamp, 1, 10) <= ?
+   AND r.review_id NOT IN (SELECT review_id FROM olist_order_reviews
+                            WHERE order_id = ? AND review_id IS NOT NULL)
+"""
+
+# Parameters, in order: the seller or state, then D and the order ID for the members,
+# then D and the order ID again for the rows picked.
+# Members first, from the cheap side (the seller's items, or the state's customers);
+# then one row per review_id: its earliest usable answer, with that row's score and text.
+_REVIEWS_SQL = """
+WITH members AS ({members})
+SELECT review_id, substr(review_answer_timestamp, 1, 10), review_score, review_comment_message
+  FROM (SELECT r.review_id, r.review_answer_timestamp, r.review_score, r.review_comment_message,
+               ROW_NUMBER() OVER (PARTITION BY r.review_id
+                                  ORDER BY r.review_answer_timestamp, r.order_id) AS n
+          FROM olist_order_reviews r
+         WHERE r.review_id IN (SELECT review_id FROM members) AND {usable})
+ WHERE n = 1
+"""
+
+_SELLER_MEMBERS = """
+SELECT r.review_id
+  FROM olist_order_items i
+  JOIN olist_order_reviews r ON r.order_id = i.order_id
+ WHERE i.seller_id = ? AND {usable}
+"""
+
+_REGION_MEMBERS = """
+SELECT r.review_id
+  FROM olist_customers c
+  JOIN olist_orders o ON o.customer_id = c.customer_id
+  JOIN olist_order_reviews r ON r.order_id = o.order_id
+ WHERE c.customer_state = ? AND {usable}
+"""
+
+_SELLER_REVIEWS_SQL = _REVIEWS_SQL.format(members=_SELLER_MEMBERS.format(usable=_USABLE), usable=_USABLE)
+_REGION_REVIEWS_SQL = _REVIEWS_SQL.format(members=_REGION_MEMBERS.format(usable=_USABLE), usable=_USABLE)
+
+
+@dataclass(frozen=True)
+class ReviewRow:
+    """One past review as stored; the text is not yet screened."""
+
+    review_id: str
+    answered_on: date
+    score: int
+    text: str
+
+
+def review_candidates(
+    db: sqlite3.Connection,
+    order_id: str,
+    seller_id: str | None,
+    state: str | None,
+    as_of: date = DATA_DATE,
+) -> tuple[list[ReviewRow], list[ReviewRow]]:
+    """The seller's and the region's usable reviews for one order (DR-06 BR62, BR63, BR68).
+
+    The region list leaves out every review already in the seller list. With no main
+    seller the seller list is empty; with no destination state the region list is.
+    """
+    day = as_of.isoformat()
+    try:
+        seller = (
+            _review_rows(db.execute(_SELLER_REVIEWS_SQL, (seller_id, day, order_id, day, order_id)))
+            if seller_id is not None
+            else []
+        )
+        region = (
+            _review_rows(db.execute(_REGION_REVIEWS_SQL, (state, day, order_id, day, order_id)))
+            if state is not None
+            else []
+        )
+    except sqlite3.Error as exc:
+        raise RiskDataUnavailable() from exc
+    in_seller = {row.review_id for row in seller}
+    return seller, [row for row in region if row.review_id not in in_seller]
+
+
+def _review_rows(cursor: sqlite3.Cursor) -> list[ReviewRow]:
+    rows = []
+    for review_id, answered, score, text in cursor:
+        try:
+            answered_on = _day(answered)
+        except ValueError:
+            continue  # a malformed answer date cannot be shown as "answered on"
+        if answered_on is None or score is None:
+            continue
+        try:
+            score = int(score)
+        except (TypeError, ValueError):
+            continue  # a score that is not a number cannot be shown as "{score} of 5"
+        rows.append(ReviewRow(review_id, answered_on, score, text))
+    rows.sort(key=lambda row: row.review_id)
+    return rows
+
+
+# Every usable review for the DR-06 index: a comment, answered on or before D, one row
+# per review_id (its earliest answer). Order exclusions are applied per request instead.
+_INDEX_REVIEWS_SQL = """
+SELECT review_id, substr(review_answer_timestamp, 1, 10), review_score, review_comment_message
+  FROM (SELECT r.review_id, r.review_answer_timestamp, r.review_score, r.review_comment_message,
+               ROW_NUMBER() OVER (PARTITION BY r.review_id
+                                  ORDER BY r.review_answer_timestamp, r.order_id) AS n
+          FROM olist_order_reviews r
+         WHERE TRIM(COALESCE(r.review_comment_message, '')) <> ''
+           AND substr(r.review_answer_timestamp, 1, 10) <= ?)
+ WHERE n = 1
+"""
+
+
+def index_reviews(db: sqlite3.Connection, as_of: date = DATA_DATE) -> list[ReviewRow]:
+    """All reviews the DR-06 index may hold, before screening."""
+    try:
+        return _review_rows(db.execute(_INDEX_REVIEWS_SQL, (as_of.isoformat(),)))
+    except sqlite3.Error as exc:
+        raise RiskDataUnavailable() from exc

@@ -104,3 +104,34 @@ class RiskSummary(BaseModel):
     risks: list[RiskCount]  # always nine, by orders descending, then rule number
     overdue_orders: int
     no_outcome_orders: int
+
+
+# --- DR-06: GET /api/risks/orders/{order_id}/review-evidence (spec tasks/work/OV-04/DR-06/spec.md §6.1)
+
+
+class ReviewSource(BaseModel):
+    """One past review shown as evidence; ID, date and score come from the data (BR65)."""
+
+    review_id: str
+    answered_on: date
+    score: int
+    match: Literal["seller", "region"]
+    region_state: str | None  # the destination state for a region match, else None
+    original_text: str  # the screened comment (personal details replaced)
+    translation: str | None  # AI-generated; None when it is missing
+
+
+class SummarySentence(BaseModel):
+    text: str  # AI-generated
+    source_ids: list[str]  # review IDs, all among the sources (BR67)
+
+
+class ReviewEvidence(BaseModel):
+    order_id: str
+    data_date: date
+    status: Literal["ready", "sources_only", "not_enough_reviews"]
+    seller_used: bool
+    relevant_reviews: int
+    summary: list[SummarySentence] | None
+    summary_note: Literal["unchecked"] | None
+    sources: list[ReviewSource]
