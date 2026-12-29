@@ -62,6 +62,7 @@ Before acting, check the intent's status; if it isn't `intent-approved` or `in-d
 4. Contracts §§4–8 are frozen after approval. Any change to them sends this spec back to `spec-review`.
 5. Never invent requirements. Every design element must trace to a row in §2.
 6. Keep the change log (§15) current on every status change and review round.
+7. **Assume visibly, never silently** (constitution.md §5). If anything is unclear, missing or conflicting, raise an open question with your best matching assumption (status `assumed`) and carry on. Stop only for the cases in constitution.md §5.3, which stay `open`.
 
 ---
 
@@ -221,7 +222,8 @@ flowchart LR
 - [ ] The design follows the project architecture and conventions (§4).
 - [ ] Contracts §§4–8 are complete and backward compatible, or the breakage is accepted.
 - [ ] Security and non-functional requirements are addressed (§§9–10).
-- [ ] Risks are acceptable (§12), and no open question in §13 blocks Gate 2.
+- [ ] Risks are acceptable (§12).
+- [ ] No `open` blocking question in §13 (constitution.md §5.3); every `assumed` question in §13 is reviewed. Approving accepts each assumption unless it is overridden in Notes, and the agent then records it as `answered` ("Assumption accepted at Gate 2").
 
 | Decision | Approver | Date | Notes |
 |---|---|---|---|
@@ -235,11 +237,11 @@ On approval the human sets status: `spec-approved`.
 
 ## 13. Open questions and decisions
 
-<!-- Add a row for every unresolved question or design decision. The agent may add rows at any status except done, rejected or on-hold. Delete this comment once this section is filled in. -->
+<!-- Add a row for every unresolved question or decision (constitution.md §5). The agent may add rows at any status except done, rejected or on-hold. The agent records its best matching assumption in the Answer column, sets Status to `assumed`, cites the ID in each section that relies on it, and carries on. Only a question listed in constitution.md §5.3 (story identity, approvals, destructive or outward-facing actions, data exposure, new dependencies, completed stories) stays `open` and stops the work it affects. An assumption is not an answer: only the owner answers, or a gate approval accepts it. Delete this comment once this section is filled in. -->
 
-| # | Question | Raised by | Decision/default | Status | Blocks |
-|---|---|---|---|---|---|
-| 1 | <question> | <name or agent> | <decision, or default applied until decided> | <open \| decided> | <Gate 2 \| plan \| intent \| none> |
+| ID | Question | Why it matters | Blocking | Raised by / date | Owner | Status | Answer / date answered |
+|---|---|---|---|---|---|---|---|
+| OQ-01 | <question> | <what it affects> | <blocking \| non-blocking: reason> | <name or Agent> / <YYYY-MM-DD> | <technical lead> | <open \| assumed \| answered \| closed> | <for assumed: "Assumed by agent: <assumption> (<YYYY-MM-DD>)"; for answered: the owner's answer and date> |
 
 ## 14. References
 

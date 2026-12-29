@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI
 
 from app.db.router import router as dataset_router
 from app.modules.orders.router import router as orders_router
+from app.modules.risks.router import router as risks_router
 
 app = FastAPI(title="Supply Chain API")
 
@@ -17,4 +18,5 @@ def health() -> dict[str, str]:
 
 api.include_router(dataset_router)
 api.include_router(orders_router)
+api.include_router(risks_router)
 app.include_router(api)

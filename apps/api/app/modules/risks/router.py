@@ -1,0 +1,42 @@
+import sqlite3
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from app.db.session import get_db
+from app.modules.risks import service
+from app.modules.risks.schemas import AtRiskOrders, Level, RuleCode
+
+router = APIRouter(prefix="/risks", tags=["risks"])
+
+
+@router.get("/orders", response_model=AtRiskOrders)
+def at_risk_orders(
+    db: Annotated[sqlite3.Connection, Depends(get_db)],
+    level: Level | None = None,
+    risk: RuleCode | None = None,
+    category: str | None = None,
+    seller: str | None = None,
+    seller_state: str | None = None,
+    customer_state: str | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> AtRiskOrders:
+    """Open orders at risk of late delivery on the fixed data date, ranked (spec OV-04 #55 §6.1).
+
+    Every filter is optional and they combine. The data date cannot be changed (intent BR21).
+    """
+    filters = service.Filters(
+        level=level,
+        risk=risk,
+        category=category,
+        seller=seller,
+        seller_state=seller_state,
+        customer_state=customer_state,
+    )
+    try:
+        return service.at_risk_orders(db, filters, page)
+    except service.RiskDataUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": error.code, "message": error.message},
+        ) from error

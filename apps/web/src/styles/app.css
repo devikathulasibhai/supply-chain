@@ -418,6 +418,169 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- at-risk orders (OV-04) ---------------------------------------------------------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.risks {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.risks p {
+  margin: 0;
+}
+
+.risks__estimate {
+  font-weight: 600;
+}
+
+.risks__note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.risks__body {
+  display: grid;
+  gap: var(--space-4);
+  transition: opacity 150ms ease;
+}
+
+.risks__body--loading {
+  opacity: 0.6;
+}
+
+.risk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.field select {
+  min-height: 2.5rem;
+  max-width: 16rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.field select:focus-visible,
+.button:focus-visible {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary-soft);
+  outline-offset: 0;
+}
+
+.button {
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.risks__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.risk-table__wrap {
+  overflow-x: auto;
+}
+
+.risk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.risk-table th,
+.risk-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.risk-table th {
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.risk-table__number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.risk-table__id {
+  font-family: ui-monospace, monospace;
+}
+
+.risk-table__more {
+  color: var(--color-text-muted);
+}
+
+.risk-table__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-table__list--muted {
+  color: var(--color-text-muted);
+}
+
+.risk-level {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.risk-level--high {
+  color: var(--color-error);
+}
+
+.risk-level--medium {
+  color: var(--color-text);
+}
+
+.risk-level--low {
+  color: var(--color-text-muted);
+}
+
+.risks__paging {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /* --- small screens: the sidebar becomes a top bar with a menu button ------------------- */
 
 @media (max-width: 48rem) {
@@ -462,6 +625,10 @@ a:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .order-volume {
+    transition: none;
+  }
+
+  .risks__body {
     transition: none;
   }
 }
