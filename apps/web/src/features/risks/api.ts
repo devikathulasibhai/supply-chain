@@ -235,3 +235,78 @@ export function estimateLabel(dataDate: string): string {
 export function cancellationNote(dataDate: string): string {
   return `Olist does not record when an order was cancelled, so orders cancelled after ${formatLongDate(dataDate)} are also left out.`;
 }
+
+// --- OV-13: the risk breakdown, GET /api/risks/summary (spec tasks/work/OV-04/OV-13/spec.md §6) -----
+
+export interface LevelCount {
+  level: Level;
+  orders: number;
+}
+
+export interface RiskCount {
+  rule: RuleCode;
+  name: string;
+  severity: Level;
+  orders: number;
+}
+
+/** Counts only: no order, seller or customer (OV-13 spec §6.1). */
+export interface RiskSummary {
+  data_date: string;
+  at_risk_orders: number;
+  /** Always High, Medium, Low. */
+  levels: LevelCount[];
+  /** Always nine, by orders descending, then rule number. */
+  risks: RiskCount[];
+  overdue_orders: number;
+  no_outcome_orders: number;
+}
+
+export type RiskSummaryErrorKind = "unavailable";
+
+export class RiskSummaryError extends Error {
+  readonly kind: RiskSummaryErrorKind;
+
+  constructor(kind: RiskSummaryErrorKind) {
+    super(kind);
+    this.name = "RiskSummaryError";
+    this.kind = kind;
+  }
+}
+
+const SUMMARY_URL = "/api/risks/summary";
+
+/**
+ * Fetch the risk breakdown. Every failure rejects with RiskSummaryError("unavailable"),
+ * except an abort, which is rethrown unchanged so that callers can ignore it (OV-13 spec §8).
+ */
+export async function fetchRiskSummary(signal?: AbortSignal): Promise<RiskSummary> {
+  try {
+    const response = await fetch(SUMMARY_URL, { signal });
+    if (!response.ok) throw new RiskSummaryError("unavailable");
+    const body: unknown = await response.json();
+    if (!isRiskSummary(body)) throw new RiskSummaryError("unavailable");
+    return body;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new RiskSummaryError("unavailable");
+  }
+}
+
+function isRiskSummary(body: unknown): body is RiskSummary {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Partial<RiskSummary>;
+  return (
+    typeof value.data_date === "string" &&
+    typeof value.at_risk_orders === "number" &&
+    Array.isArray(value.levels) &&
+    Array.isArray(value.risks) &&
+    typeof value.overdue_orders === "number" &&
+    typeof value.no_outcome_orders === "number"
+  );
+}
+
+/** "1 order", "466 orders" (OV-13 intent §11). */
+export function formatOrders(orders: number): string {
+  return `${formatCount(orders)} ${orders === 1 ? "order" : "orders"}`;
+}

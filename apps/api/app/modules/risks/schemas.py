@@ -78,3 +78,29 @@ class AtRiskOrders(BaseModel):
     pages: int
     orders: list[AtRiskOrder]
     filters: FilterOptions
+
+
+# --- OV-13: GET /api/risks/summary (spec tasks/work/OV-04/OV-13/spec.md §6.1) ----------------
+
+
+class LevelCount(BaseModel):
+    level: Level
+    orders: int
+
+
+class RiskCount(BaseModel):
+    rule: RuleCode
+    name: str
+    severity: Level
+    orders: int
+
+
+class RiskSummary(BaseModel):
+    """Counts only: no order, seller or customer (OV-13 spec §6.1, §9)."""
+
+    data_date: date
+    at_risk_orders: int
+    levels: list[LevelCount]  # always High, Medium, Low
+    risks: list[RiskCount]  # always nine, by orders descending, then rule number
+    overdue_orders: int
+    no_outcome_orders: int
