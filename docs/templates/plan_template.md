@@ -76,6 +76,7 @@ Before acting, check all three statuses: the intent must be `in-delivery`, the s
 6. **Leave a resumable trail.** Keep `current_task` and §20 (Session handoff) current at the end of every session and task.
 7. **Stay within the §13 guardrails.** No force push, data deletion, publishing or deploying unless §13 allows it.
 8. **Keep the change log** (§23) current on every status change and review round.
+9. **Assume visibly, never silently** (constitution.md §5). If anything is unclear, missing or conflicting, raise an open question with your best matching assumption (status `assumed`) and carry on. Stop only for the cases in constitution.md §5.3, which stay `open`. During implementation, also log each assumption as a deviation in §18 and continue; a §5.3 question stops only the tasks it affects.
 
 ---
 
@@ -107,7 +108,7 @@ Before acting, check all three statuses: the intent must be `in-delivery`, the s
 
 ## 3. Assumptions
 
-<!-- Anything the plan relies on that is not confirmed by the intent, the spec or the code. The Gate 3 approver ticks each one. Delete this comment once this section is filled in. -->
+<!-- Anything the plan relies on that is not confirmed by the intent, the spec or the code, including the agent's assumptions for `assumed` questions in §21 (cite the question ID). The Gate 3 approver ticks each one. Delete this comment once this section is filled in. -->
 
 | ID | Assumption | Confirmed at Gate 3 |
 |---|---|---|
@@ -242,6 +243,7 @@ Before acting, check all three statuses: the intent must be `in-delivery`, the s
 - [ ] Tasks are small and ordered, each with a concrete verification command (§8).
 - [ ] The file list is complete, with nothing out of scope (§7).
 - [ ] Every assumption is confirmed (§3).
+- [ ] No `open` blocking question in §21 (constitution.md §5.3); every `assumed` question in §21 is reviewed. Approving accepts each assumption unless it is overridden in Notes, and the agent then records it as `answered` ("Assumption accepted at Gate 3").
 - [ ] The baseline is recorded (§4).
 - [ ] Guardrails and checkpoints are acceptable (§§6, 13).
 - [ ] Rollback and risks are acceptable (§§11–12).
@@ -365,11 +367,11 @@ On approval the human sets status: `done` here, on the linked spec and on the li
 
 ## 21. Blockers and open questions
 
-<!-- Add a row whenever work stops or a question arises. Set the plan to blocked for any open blocker. Delete this comment once this section is filled in. -->
+<!-- Add a row for every unresolved question or decision (constitution.md §5). The agent may add rows at any status except done, rejected or on-hold. The agent records its best matching assumption in the Answer column, sets Status to `assumed`, cites the ID in each section that relies on it, and carries on. Only a question listed in constitution.md §5.3 (story identity, approvals, destructive or outward-facing actions, data exposure, new dependencies, completed stories) stays `open` and stops the work it affects. An assumption is not an answer: only the owner answers, or a gate approval accepts it. A blocker that is not a question (such as the §13 retry limit) is recorded here as `open` and sets the plan to `blocked`. Delete this comment once this section is filled in. -->
 
-| # | Blocker | Raised (date / task) | Needs who/what | Resolution | Status |
-|---|---|---|---|---|---|
-| 1 | <blocker or question> | <YYYY-MM-DD> / T<n> | <person or decision needed> | <resolution, or "—"> | <open \| resolved> |
+| ID | Question | Why it matters | Blocking | Raised by / date | Owner | Status | Answer / date answered |
+|---|---|---|---|---|---|---|---|
+| OQ-01 | <question> | <what it affects> | <blocking \| non-blocking: reason> | <name or Agent> / <YYYY-MM-DD> | <technical reviewer> | <open \| assumed \| answered \| closed> | <for assumed: "Assumed by agent: <assumption> (<YYYY-MM-DD>)"; for answered: the owner's answer and date> |
 
 ## 22. References
 

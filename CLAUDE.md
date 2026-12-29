@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health`, `GET /api/dataset`, `GET /api/orders/volume` and `GET /api/orders/stages`.
+This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health`, `GET /api/dataset`, `GET /api/orders/volume`, `GET /api/orders/stages` and `GET /api/risks/orders` (at-risk orders, scored as of a fixed data date of 30 June 2018; page `/risks/orders`).
 
 ## Commands
 
@@ -19,6 +19,8 @@ npm run data:import  # rebuild data/olist.db from the Olist CSVs in data/raw
 ```
 
 `dev:api` runs `uv run uvicorn app.main:app --reload` inside `apps/api`. If uv is not available, use a venv in `apps/api/.venv` (already gitignored): `pip install fastapi "uvicorn[standard]"` and then `python -m uvicorn app.main:app --reload` from `apps/api`.
+
+`python -m app.modules.risks.evaluate` (from `apps/api`) checks the at-risk rules against what happened later: it scores 11 past month-ends and prints the late rate for each risk level. It reads the database named by `DATABASE_PATH` (default `data/olist.db`) and takes about 40 s.
 
 ## Architecture
 

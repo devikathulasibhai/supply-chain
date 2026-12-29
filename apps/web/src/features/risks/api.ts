@@ -1,0 +1,223 @@
+// At-risk orders: the GET /api/risks/orders contract (spec tasks/work/OV-04/OV-04/spec.md §6.1)
+// and its display formats (spec §6.2).
+
+export type Level = "High" | "Medium" | "Low";
+export type RuleCode = "RK1" | "RK2" | "RK3" | "RK4" | "RK5" | "RK6" | "RK7" | "RK8" | "RK9";
+export type RuleStatus = "matched" | "not_matched" | "not_available";
+
+export interface RuleResult {
+  rule: RuleCode;
+  status: RuleStatus;
+  /** Set only when status is "not_available" (intent BR30). */
+  missing: string | null;
+}
+
+export interface AtRiskOrder {
+  order_id: string;
+  level: Level;
+  score: number;
+  promised_date: string;
+  days_left: number;
+  /** The order's main seller (intent BR37); null only for an order with no items. */
+  seller: { seller_id: string; state: string | null } | null;
+  other_sellers: number;
+  customer_state: string | null;
+  categories: string[];
+  /** All nine rules, RK1 to RK9. */
+  rules: RuleResult[];
+}
+
+export interface FilterOption {
+  value: string;
+  orders: number;
+}
+
+export interface RiskOption extends FilterOption {
+  name: string;
+  severity: Level;
+}
+
+export interface FilterOptions {
+  levels: FilterOption[];
+  risks: RiskOption[];
+  categories: FilterOption[];
+  sellers: FilterOption[];
+  seller_states: FilterOption[];
+  customer_states: FilterOption[];
+}
+
+export interface AtRiskOrders {
+  data_date: string;
+  eligible_orders: number;
+  at_risk_orders: number;
+  matching_orders: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  orders: AtRiskOrder[];
+  filters: FilterOptions;
+}
+
+/** The six filters (spec §6.1); an empty string means "All". */
+export interface RiskFilters {
+  level: string;
+  risk: string;
+  category: string;
+  seller: string;
+  seller_state: string;
+  customer_state: string;
+}
+
+export const FILTER_KEYS = ["level", "risk", "category", "seller", "seller_state", "customer_state"] as const;
+
+export const NO_FILTERS: RiskFilters = {
+  level: "",
+  risk: "",
+  category: "",
+  seller: "",
+  seller_state: "",
+  customer_state: "",
+};
+
+/** Rule names from intent BR25, in RK order. */
+export const RULE_NAMES: Readonly<Record<RuleCode, string>> = {
+  RK1: "Not enough travel time",
+  RK2: "Handover deadline missed",
+  RK3: "Stuck in transit",
+  RK4: "Promised date near",
+  RK5: "Payment approved late",
+  RK6: "Seller often ships late",
+  RK7: "Long distance",
+  RK8: "Slow category or heavy item",
+  RK9: "Busy period",
+};
+
+/** The only failure the page distinguishes (spec §8). */
+export type AtRiskOrdersErrorKind = "unavailable";
+
+export class AtRiskOrdersError extends Error {
+  readonly kind: AtRiskOrdersErrorKind;
+
+  constructor(kind: AtRiskOrdersErrorKind) {
+    super(kind);
+    this.name = "AtRiskOrdersError";
+    this.kind = kind;
+  }
+}
+
+const URL = "/api/risks/orders";
+
+/** The query string for filters and page: only set filters, and page only after the first. */
+export function riskQuery(filters: RiskFilters, page: number): string {
+  const params = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    if (filters[key] !== "") params.set(key, filters[key]);
+  }
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+}
+
+const LEVELS: readonly string[] = ["High", "Medium", "Low"];
+
+/**
+ * Filters and page read from a query string such as "?level=High&page=2" (spec §6.2, URL state).
+ * A `level` or `risk` the API does not list is dropped, so a mistyped or stale link opens the
+ * list instead of a 422 (spec §8: the UI only sends listed values).
+ */
+export function parseRiskQuery(search: string): { filters: RiskFilters; page: number } {
+  const params = new URLSearchParams(search);
+  const filters = { ...NO_FILTERS };
+  for (const key of FILTER_KEYS) filters[key] = params.get(key) ?? "";
+  if (!LEVELS.includes(filters.level)) filters.level = "";
+  if (!Object.prototype.hasOwnProperty.call(RULE_NAMES, filters.risk)) filters.risk = "";
+  const page = Number.parseInt(params.get("page") ?? "1", 10);
+  return { filters, page: Number.isInteger(page) && page >= 1 ? page : 1 };
+}
+
+/**
+ * Fetch one page of at-risk orders. Every failure rejects with AtRiskOrdersError("unavailable"),
+ * except an abort, which is rethrown unchanged so that callers can ignore it.
+ */
+export async function fetchAtRiskOrders(
+  filters: RiskFilters = NO_FILTERS,
+  page = 1,
+  signal?: AbortSignal,
+): Promise<AtRiskOrders> {
+  try {
+    const response = await fetch(`${URL}${riskQuery(filters, page)}`, { signal });
+    // A failed response is never shown, so its body is not read.
+    if (!response.ok) throw new AtRiskOrdersError("unavailable");
+    const body: unknown = await response.json();
+    if (!isAtRiskOrders(body)) throw new AtRiskOrdersError("unavailable");
+    return body;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    // AtRiskOrdersError, network failures, unreadable JSON, a wrong-shape body, no response.
+    throw new AtRiskOrdersError("unavailable");
+  }
+}
+
+function isAtRiskOrders(body: unknown): body is AtRiskOrders {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Partial<AtRiskOrders>;
+  return (
+    typeof value.data_date === "string" &&
+    typeof value.eligible_orders === "number" &&
+    typeof value.matching_orders === "number" &&
+    typeof value.pages === "number" &&
+    Array.isArray(value.orders) &&
+    typeof value.filters === "object" &&
+    value.filters !== null
+  );
+}
+
+function isAbort(error: unknown): boolean {
+  // By name, not instanceof: DOMException can come from another realm (e.g. jsdom vs Node).
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
+}
+
+// --- display formats (spec §6.2) ------------------------------------------------------------
+
+const longDates = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const counts = new Intl.NumberFormat("en-GB");
+
+/** An ISO date in long form, read as a calendar date (UTC), e.g. "30 June 2018". */
+export function formatLongDate(isoDate: string): string {
+  return longDates.format(new Date(`${isoDate}T00:00:00Z`));
+}
+
+export function formatCount(value: number): string {
+  return counts.format(value);
+}
+
+/** "0 days", "1 day", "2 days" (DR-04 AC4 asks the same of its reasons). */
+export function formatDaysLeft(days: number): string {
+  return `${formatCount(days)} ${days === 1 ? "day" : "days"}`;
+}
+
+/** "" with no other sellers, else "+1 more seller" or "+2 more sellers" (intent BR37). */
+export function formatOtherSellers(others: number): string {
+  if (others <= 0) return "";
+  return `+${formatCount(others)} more ${others === 1 ? "seller" : "sellers"}`;
+}
+
+/** The first 8 characters of a seller ID (spec §6.2, §13 OQ-09). */
+export function shortSellerId(sellerId: string): string {
+  return sellerId.slice(0, 8);
+}
+
+/** "Estimate · as of 30 June 2018" (intent §11). */
+export function estimateLabel(dataDate: string): string {
+  return `Estimate · as of ${formatLongDate(dataDate)}`;
+}
+
+/** The known-limit note (intent BR33, §11). */
+export function cancellationNote(dataDate: string): string {
+  return `Olist does not record when an order was cancelled, so orders cancelled after ${formatLongDate(dataDate)} are also left out.`;
+}
