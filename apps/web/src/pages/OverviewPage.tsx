@@ -3,8 +3,9 @@ import type { Period } from "../features/orders/api.ts";
 import DeliveryPerformance from "../features/orders/DeliveryPerformance.tsx";
 import FulfilmentStages from "../features/orders/FulfilmentStages.tsx";
 import OrderVolume from "../features/orders/OrderVolume.tsx";
+import AtRiskOrdersCard from "../features/risks/AtRiskOrdersCard.tsx";
 
-/** The overview: the sections that summarise the supply chain (spec OV-01, OV-02 and OV-03 §6.2). */
+/** The overview: the sections that summarise the supply chain (spec OV-01, OV-02, OV-03 and OV-13 §6.2). */
 export default function OverviewPage() {
   // The period the order-volume section shows; the fulfilment (OV-02 BR5) and delivery (OV-03
   // BR19) sections follow it.
@@ -15,6 +16,8 @@ export default function OverviewPage() {
       <OrderVolume onPeriodShown={setPeriod} />
       <FulfilmentStages period={period} />
       <DeliveryPerformance period={period} />
+      {/* OV-13: on the data date, not the period (intent O3). */}
+      <AtRiskOrdersCard />
     </>
   );
 }

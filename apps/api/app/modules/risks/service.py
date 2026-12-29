@@ -19,7 +19,10 @@ from app.modules.risks.schemas import (
     AtRiskOrders,
     FilterOption,
     FilterOptions,
+    LevelCount,
+    RiskCount,
     RiskOption,
+    RiskSummary,
     RuleResult,
     Seller,
 )
@@ -693,4 +696,68 @@ def at_risk_orders(db: sqlite3.Connection, filters: Filters, page: int = 1) -> A
         pages=math.ceil(len(matching) / PAGE_SIZE),
         orders=[scored.order for scored in matching[start : start + PAGE_SIZE]],
         filters=filter_options(scoring.at_risk),
+    )
+
+
+# --- summary (OV-13 spec tasks/work/OV-04/OV-13/spec.md §7) ------------------------------------
+
+NO_OUTCOME_AFTER_DAYS = 45  # OV-03 intent BR17 (v0.5): more than 45 days past → no outcome
+
+# Open orders already past their promised date on D (OV-13 spec §7 step 4). Every value is bound.
+# The unary + keeps SQLite off the purchase-time index: nearly every order is placed before D, so
+# a plain scan is about 15 times faster than index lookups (37 ms against 520 ms on the full data).
+_OVERDUE_SQL = """
+SELECT
+    COALESCE(SUM(CASE WHEN days_past <= ? THEN 1 ELSE 0 END), 0),
+    COALESCE(SUM(CASE WHEN days_past > ? THEN 1 ELSE 0 END), 0)
+  FROM (
+    SELECT julianday(?) - julianday(substr(order_estimated_delivery_date, 1, 10)) AS days_past
+      FROM olist_orders
+     WHERE +order_purchase_timestamp < ?
+       AND order_status NOT IN (?, ?)
+       AND (order_delivered_customer_date IS NULL
+            OR substr(order_delivered_customer_date, 1, 10) > ?)
+       AND substr(order_estimated_delivery_date, 1, 10) < ?
+  )
+"""
+
+
+def overdue_counts(db: sqlite3.Connection, as_of: date = DATA_DATE) -> tuple[int, int]:
+    """(overdue, no outcome): open orders 1–45 and more than 45 days past their promised date."""
+    day = as_of.isoformat()
+    try:
+        row = db.execute(
+            _OVERDUE_SQL,
+            (
+                NO_OUTCOME_AFTER_DAYS,
+                NO_OUTCOME_AFTER_DAYS,
+                day,
+                _next_day(as_of),
+                *CANCELLED_STATUSES,
+                day,
+                day,
+            ),
+        ).fetchone()
+    except sqlite3.Error as exc:
+        raise RiskDataUnavailable() from exc
+    return int(row[0]), int(row[1])
+
+
+def risk_summary(db: sqlite3.Connection, as_of: date = DATA_DATE) -> RiskSummary:
+    """GET /api/risks/summary: counts from the same cached scoring the list uses (BR58)."""
+    scoring = score_orders(db, as_of)
+    level_counts = Counter(scored.order.level for scored in scoring.at_risk)
+    risk_counts = Counter(rule for scored in scoring.at_risk for rule in scored.matched)
+    rules = sorted(RULES, key=lambda code: (-risk_counts[code], int(code[2:])))
+    overdue, no_outcome = overdue_counts(db, as_of)
+    return RiskSummary(
+        data_date=scoring.as_of,
+        at_risk_orders=len(scoring.at_risk),
+        levels=[LevelCount(level=level, orders=level_counts[level]) for level in LEVEL_ORDER],
+        risks=[
+            RiskCount(rule=code, name=RULES[code][0], severity=RULES[code][1], orders=risk_counts[code])
+            for code in rules
+        ],
+        overdue_orders=overdue,
+        no_outcome_orders=no_outcome,
     )

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.db.session import get_db
 from app.modules.risks import service
-from app.modules.risks.schemas import AtRiskOrders, Level, RuleCode
+from app.modules.risks.schemas import AtRiskOrders, Level, RiskSummary, RuleCode
 
 router = APIRouter(prefix="/risks", tags=["risks"])
 
@@ -35,6 +35,21 @@ def at_risk_orders(
     )
     try:
         return service.at_risk_orders(db, filters, page)
+    except service.RiskDataUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": error.code, "message": error.message},
+        ) from error
+
+
+@router.get("/summary", response_model=RiskSummary)
+def risk_summary(db: Annotated[sqlite3.Connection, Depends(get_db)]) -> RiskSummary:
+    """Counts of the at-risk orders on the fixed data date, by level and by risk (spec OV-13 #57 §6.1).
+
+    Takes no parameters: the data date cannot be changed (OV-04 intent BR21).
+    """
+    try:
+        return service.risk_summary(db)
     except service.RiskDataUnavailable as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

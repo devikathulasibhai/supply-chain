@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health`, `GET /api/dataset`, `GET /api/orders/volume`, `GET /api/orders/stages` and `GET /api/risks/orders` (at-risk orders, scored as of a fixed data date of 30 June 2018; page `/risks/orders`). Each at-risk order carries `reasons`: one plain-language sentence per matched rule, written on the server in `app/modules/risks/reasons.py` (no AI), so every screen shows the same wording.
+This is an early scaffold. Most files are empty placeholders (`.gitkeep`, or empty `.py` module files). There is no database, test, lint or CI setup yet (`.github/workflows`, `infra/docker`, `migrations`, `tests` are all empty). Don't assume a library or convention exists until it is added. Working endpoints: `GET /api/health`, `GET /api/dataset`, `GET /api/orders/volume`, `GET /api/orders/stages`, `GET /api/risks/orders` (at-risk orders, scored as of a fixed data date of 30 June 2018; page `/risks/orders`) and `GET /api/risks/summary` (their counts by level and by risk, plus the orders already overdue on that date; the overview's "Orders at risk" card links to the breakdown page `/risks`). Each at-risk order carries `reasons`: one plain-language sentence per matched rule, written on the server in `app/modules/risks/reasons.py` (no AI), so every screen shows the same wording.
 
 ## Commands
 
