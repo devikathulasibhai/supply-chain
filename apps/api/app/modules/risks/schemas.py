@@ -24,6 +24,16 @@ class Seller(BaseModel):
     state: str | None
 
 
+class Reason(BaseModel):
+    """A plain-language reason for one matched rule (DR-04 spec tasks/work/OV-04/DR-04/spec.md §6.1)."""
+
+    rule: RuleCode
+    severity: Level
+    text: str
+    # The figures as they appear in `text`, after rounding (DR-04 spec §6.1, §13 OQ-06).
+    facts: dict[str, bool | int | float | str]
+
+
 class AtRiskOrder(BaseModel):
     order_id: str
     level: Level
@@ -35,6 +45,8 @@ class AtRiskOrder(BaseModel):
     customer_state: str | None
     categories: list[str]
     rules: list[RuleResult]
+    # DR-04: one reason per matched rule, most severe first (DR-04 intent BR38, BR40).
+    reasons: list[Reason] = []
 
 
 class FilterOption(BaseModel):

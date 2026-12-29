@@ -25,6 +25,20 @@ export interface AtRiskOrder {
   categories: string[];
   /** All nine rules, RK1 to RK9. */
   rules: RuleResult[];
+  /**
+   * DR-04: one reason per matched rule, most severe first; the first is the main reason
+   * (spec tasks/work/OV-04/DR-04/spec.md §6.1). Optional so that a response without it shows
+   * no reasons (spec §13 OQ-07); the server always sends it.
+   */
+  reasons?: Reason[];
+}
+
+/** A plain-language reason for one matched rule, written on the server (DR-04 BR45). */
+export interface Reason {
+  rule: RuleCode;
+  severity: Level;
+  text: string;
+  facts: Record<string, boolean | number | string>;
 }
 
 export interface FilterOption {

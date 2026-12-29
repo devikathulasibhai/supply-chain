@@ -539,6 +539,9 @@ def _rank_key(scored: Scored) -> tuple[int, int, int, str]:
 
 
 def score(eligible: list[OrderFacts], history: History) -> Scoring:
+    # DR-04: imported here because reasons.py imports this module (DR-04 plan §21 OQ-02).
+    from app.modules.risks.reasons import build_reasons
+
     at_risk = []
     for facts in eligible:
         rules = evaluate_rules(facts, history)
@@ -567,6 +570,7 @@ def score(eligible: list[OrderFacts], history: History) -> Scoring:
                     customer_state=facts.customer_state,
                     categories=categories,
                     rules=rules,
+                    reasons=build_reasons(facts, history, rules),
                 ),
                 frozenset(rule.rule for rule in rules if rule.status == "matched"),
             )

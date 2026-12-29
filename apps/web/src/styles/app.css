@@ -575,6 +575,51 @@ a:hover {
   color: var(--color-text-muted);
 }
 
+/* DR-04: reasons in the Risks cell and the expanded row */
+.risk-reasons {
+  margin-top: var(--space-2);
+}
+
+.risk-reasons__main {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+}
+
+.risk-reasons__toggle {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.risk-reasons__toggle:hover {
+  color: var(--color-primary-hover);
+}
+
+.risk-reasons__toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.risk-table__reasons td {
+  background: var(--color-primary-soft);
+}
+
+.risk-reasons__list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.risk-reasons__list--muted {
+  margin-top: var(--space-2);
+  padding-left: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+}
+
 .risks__paging {
   display: flex;
   align-items: center;
