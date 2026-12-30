@@ -9,7 +9,7 @@ import pytest
 from app.modules.reviews import index as review_index
 from app.modules.reviews.index import IndexUnavailable, load_index, normalise, write_index
 
-D = date(2018, 6, 30)
+D = date(2026, 6, 30)
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +34,7 @@ def test_the_index_holds_only_ids_and_normalised_vectors_with_its_metadata(tmp_p
     conn.close()
     assert tables == {"meta", "review_vectors"}
     assert columns == ["review_id", "vector"]  # no review text is stored (spec §5)
-    assert meta == {"model": "m", "dimensions": "3", "as_of": "2018-06-30", "screening_version": "1",
+    assert meta == {"model": "m", "dimensions": "3", "as_of": "2026-06-30", "screening_version": "1",
                     "built_at": "2026-12-29T00:00:00Z", "reviews": "2"}
     index = load_index(path, model="m", dimensions=3)
     assert list(index.vectors["a"]) == pytest.approx([0.6, 0.8, 0.0])
@@ -109,7 +109,7 @@ def three_reviews():
     pairs = [rk2_order("t1"), past("ps1"), past("ps2"), past("ps3")]
     reviews = [review("a", "ps1"), review("b", "ps2", text="Liguei no (11) 98765-4321"),
                review("name", "ps3", text="Falei com a Sra. Helena"),
-               review("c", "ps3"), review("late", "ps1", answered="2018-07-02 10:00:00")]
+               review("c", "ps3"), review("late", "ps1", answered="2026-07-02 10:00:00")]
     return pairs, reviews
 
 

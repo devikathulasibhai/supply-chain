@@ -102,9 +102,9 @@ GOOD = ("contact_seller", "The seller has not handed the order over in time.",
 @pytest.fixture
 def world(make_db, open_db):
     """t1: High with the seller (RK2); t2: High with the carrier (RK3); m1: Medium (RK4)."""
-    medium = (order("m1", promised="2018-07-02 00:00:00", carrier="2018-06-29 10:00:00", state="RJ"),
-              [item("m1", limit="2018-07-05 00:00:00")])
-    calm = (order("calm", promised="2018-08-30 00:00:00"), [item("calm", limit="2018-07-10 00:00:00")])
+    medium = (order("m1", promised="2026-07-02 00:00:00", carrier="2026-06-29 10:00:00", state="RJ"),
+              [item("m1", limit="2026-07-05 00:00:00")])
+    calm = (order("calm", promised="2026-08-30 00:00:00"), [item("calm", limit="2026-07-10 00:00:00")])
     return open_db(make_db([rk2_order("t1"), carrier_order(), medium, calm, *quick_route()]))
 
 
@@ -142,7 +142,7 @@ def test_ac82_a_high_order_gives_checked_suggestions_in_the_ais_order(world, pen
     )
     result = run(world, client, pending=pending)
     assert result.status == "ready" and result.order_id == "t1"
-    assert str(result.data_date) == "2018-06-30"
+    assert str(result.data_date) == "2026-06-30"
     assert result.investigation_id.startswith("inv_") and len(result.investigation_id) == 26
     assert [(s.action, s.action_label, s.reason) for s in result.suggestions] == [
         ("contact_seller", "Contact the seller", SELLER_REASON),
@@ -159,7 +159,7 @@ def test_ac82_a_high_order_gives_checked_suggestions_in_the_ais_order(world, pen
     for s in result.suggestions:
         found = pending.get(s.suggestion_id)
         assert found.order_id == "t1" and found.action == s.action and found.reason == s.reason
-        assert found.investigation_id == result.investigation_id and found.data_date == "2018-06-30"
+        assert found.investigation_id == result.investigation_id and found.data_date == "2026-06-30"
         assert [f["key"] for f in found.figures] == [f.key for f in s.figures]
 
 

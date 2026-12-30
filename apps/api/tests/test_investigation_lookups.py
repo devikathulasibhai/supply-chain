@@ -20,20 +20,20 @@ from tests.test_risk_orders import (  # noqa: F401
     rk2_order,
 )
 
-D = service.DATA_DATE  # 2018-06-30
+D = service.DATA_DATE  # 2026-06-30
 
 
-def carrier_order(order_id="t2", carrier="2018-06-10 10:00:00", seller="s1"):
+def carrier_order(order_id="t2", carrier="2026-06-10 10:00:00", seller="s1"):
     """Handed over on 10 June, still in transit on D: stuck when the route is quick (RK3)."""
     return (
-        order(order_id, purchased="2018-06-05 10:00:00", carrier=carrier),
+        order(order_id, purchased="2026-06-05 10:00:00", carrier=carrier),
         [item(order_id, seller=seller)],
     )
 
 
 def quick_route(n=30):
     """`n` deliveries on SP → BA, 4 days in transit each, on time."""
-    return past_route_deliveries("r", n, delivered="2018-06-05 10:00:00")
+    return past_route_deliveries("r", n, delivered="2026-06-05 10:00:00")
 
 
 def figures(found):
@@ -77,8 +77,8 @@ def test_the_scoring_is_the_same_whether_order_facts_ran_first(make_db, open_db)
 
 
 def test_order_facts_is_none_for_an_unknown_or_ineligible_order(make_db, open_db):
-    delivered = (order("done", status="delivered", carrier="2018-06-29 10:00:00",
-                       delivered="2018-06-30 10:00:00"), [item("done")])
+    delivered = (order("done", status="delivered", carrier="2026-06-29 10:00:00",
+                       delivered="2026-06-30 10:00:00"), [item("done")])
     db = open_db(make_db([rk2_order("t1"), delivered]))
     assert service.order_facts(db, "nope")[0] is None
     assert service.order_facts(db, "done")[0] is None
@@ -105,7 +105,7 @@ def test_order_facts_raise_risk_data_unavailable_without_a_table(make_db, open_d
 
 
 def test_load_subject_finds_at_risk_orders_only(make_db, open_db):
-    calm = (order("calm", promised="2018-08-30 00:00:00"), [item("calm", limit="2018-07-10 00:00:00")])
+    calm = (order("calm", promised="2026-08-30 00:00:00"), [item("calm", limit="2026-07-10 00:00:00")])
     db = open_db(make_db([rk2_order("t1"), calm]))
     subject = lookups.load_subject(db, "t1")
     assert subject.order.level == "High" and subject.matched == frozenset({"RK2"})
@@ -134,8 +134,8 @@ def test_get_order_risk_for_an_order_with_the_seller(make_db, open_db):
             [{"code": "RK2", "name": "Handover deadline missed", "severity": "High"}],
             "Handover deadline missed (High)",
         ),
-        "order.purchase_date": ("2018-06-28", "2018-06-28"),
-        "order.promised_date": ("2018-07-20", "2018-07-20"),
+        "order.purchase_date": ("2026-06-28", "2026-06-28"),
+        "order.promised_date": ("2026-07-20", "2026-07-20"),
         "order.days_left": (20, "20"),
         "order.days_since_purchase": (2, "2"),
         "order.approval_days": (0, "0"),
@@ -158,8 +158,8 @@ def test_get_order_risk_for_an_order_with_the_carrier(make_db, open_db):
 
 
 def test_awaiting_approval_and_pending_approval_days(make_db, open_db):
-    pending = (order("t3", purchased="2018-06-25 10:00:00", approved=None),
-               [item("t3", limit="2018-06-28 00:00:00")])
+    pending = (order("t3", purchased="2026-06-25 10:00:00", approved=None),
+               [item("t3", limit="2026-06-28 00:00:00")])
     db = open_db(make_db([pending]))
     found = figures(lookups.get_order_risk(db, lookups.load_subject(db, "t3")))
     assert found["order.stage"] == ("awaiting_approval", "Awaiting approval")
@@ -167,8 +167,8 @@ def test_awaiting_approval_and_pending_approval_days(make_db, open_db):
 
 
 def test_dates_recorded_after_d_do_not_count(make_db, open_db):
-    later = (order("t4", purchased="2018-06-20 10:00:00", approved="2018-07-02 10:00:00",
-                   carrier="2018-07-03 10:00:00"), [item("t4", limit="2018-06-25 00:00:00")])
+    later = (order("t4", purchased="2026-06-20 10:00:00", approved="2026-07-02 10:00:00",
+                   carrier="2026-07-03 10:00:00"), [item("t4", limit="2026-06-25 00:00:00")])
     db = open_db(make_db([later]))
     found = figures(lookups.get_order_risk(db, lookups.load_subject(db, "t4")))
     assert found["order.stage"] == ("awaiting_approval", "Awaiting approval")
@@ -177,7 +177,7 @@ def test_dates_recorded_after_d_do_not_count(make_db, open_db):
 
 
 def test_get_route_stats_equal_the_route_as_of_d(make_db, open_db):
-    late = past_route_deliveries("l", 10, delivered="2018-06-12 10:00:00")  # 11 days, late
+    late = past_route_deliveries("l", 10, delivered="2026-06-12 10:00:00")  # 11 days, late
     db = open_db(make_db([carrier_order(), *quick_route(30), *late]))
     found = figures(lookups.get_route_stats(db, lookups.load_subject(db, "t2")))
     # 30 × 4 days + 10 × 11 days over 40 deliveries = 5.75 → 5.8; 10 of 40 late.
@@ -200,15 +200,15 @@ def test_ac93_a_route_under_thirty_deliveries_is_not_available(make_db, open_db)
 
 def test_get_seller_history_counts_handovers_as_rk6(make_db, open_db):
     on_time = [
-        (order(f"h{k}", purchased="2018-05-01 10:00:00", status="delivered", carrier="2018-05-02 10:00:00",
-               delivered="2018-05-06 10:00:00", promised="2018-05-20 00:00:00"),
-         [item(f"h{k}", limit="2018-05-03 00:00:00")])
+        (order(f"h{k}", purchased="2026-05-01 10:00:00", status="delivered", carrier="2026-05-02 10:00:00",
+               delivered="2026-05-06 10:00:00", promised="2026-05-20 00:00:00"),
+         [item(f"h{k}", limit="2026-05-03 00:00:00")])
         for k in range(15)
     ]
     late = [
-        (order(f"g{k}", purchased="2018-05-01 10:00:00", status="delivered", carrier="2018-05-05 10:00:00",
-               delivered="2018-05-08 10:00:00", promised="2018-05-20 00:00:00"),
-         [item(f"g{k}", limit="2018-05-03 00:00:00")])
+        (order(f"g{k}", purchased="2026-05-01 10:00:00", status="delivered", carrier="2026-05-05 10:00:00",
+               delivered="2026-05-08 10:00:00", promised="2026-05-20 00:00:00"),
+         [item(f"g{k}", limit="2026-05-03 00:00:00")])
         for k in range(5)
     ]
     db = open_db(make_db([rk2_order("t1"), *on_time, *late]))
@@ -235,8 +235,8 @@ def test_get_review_scores_counts_each_past_review_once(build, open_db):
     reviews = [
         review("r1", "p1", score=5),
         review("r2", "p2", score=2),
-        review("r2", "p3", score=2, answered="2018-04-02 10:00:00"),  # shared review: one review
-        review("r3", "p3", score=1, answered="2018-07-02 10:00:00"),  # answered after D
+        review("r2", "p3", score=2, answered="2026-04-02 10:00:00"),  # shared review: one review
+        review("r3", "p3", score=1, answered="2026-07-02 10:00:00"),  # answered after D
         review("r4", "p4", score=1),  # also a review of t1 itself: never counted
         review("r4", "t1", score=1),
         review("r5", "x1", score=1),  # another seller
@@ -264,7 +264,7 @@ def test_the_review_query_binds_its_values(build, open_db):
     odd = "s1' OR '1'='1"
     sellers = [("s1", "SP"), (odd, "SP")]
     pairs = [
-        (order("t1"), [item("t1", seller=odd, limit="2018-06-29 00:00:00")]),
+        (order("t1"), [item("t1", seller=odd, limit="2026-06-29 00:00:00")]),
         past("p1"),
     ]
     path = build(pairs, [review("r1", "p1", score=5)])
@@ -312,13 +312,13 @@ def test_shares_and_averages_round_the_exact_ratio_half_up():
 def test_a_seller_with_seventeen_late_of_forty_reads_as_the_reason_does(make_db, open_db):
     def handed(prefix, n, carrier):
         return [
-            (order(f"{prefix}{k}", purchased="2018-05-01 10:00:00", status="delivered", carrier=carrier,
-                   delivered="2018-05-08 10:00:00", promised="2018-05-20 00:00:00"),
-             [item(f"{prefix}{k}", limit="2018-05-03 00:00:00")])
+            (order(f"{prefix}{k}", purchased="2026-05-01 10:00:00", status="delivered", carrier=carrier,
+                   delivered="2026-05-08 10:00:00", promised="2026-05-20 00:00:00"),
+             [item(f"{prefix}{k}", limit="2026-05-03 00:00:00")])
             for k in range(n)
         ]
-    db = open_db(make_db([rk2_order("t1"), *handed("h", 23, "2018-05-02 10:00:00"),
-                          *handed("g", 17, "2018-05-05 10:00:00")]))
+    db = open_db(make_db([rk2_order("t1"), *handed("h", 23, "2026-05-02 10:00:00"),
+                          *handed("g", 17, "2026-05-05 10:00:00")]))
     subject = lookups.load_subject(db, "t1")
     found = figures(lookups.get_seller_history(db, subject))
     assert found["seller.late_handover_share"] == (0.425, "43%")  # the float 0.425 is just below
@@ -326,7 +326,7 @@ def test_a_seller_with_seventeen_late_of_forty_reads_as_the_reason_does(make_db,
 
 
 def test_a_route_late_share_of_seven_in_forty_reads_eighteen_percent(make_db, open_db):
-    late = past_route_deliveries("l", 7, delivered="2018-06-12 10:00:00")
+    late = past_route_deliveries("l", 7, delivered="2026-06-12 10:00:00")
     db = open_db(make_db([carrier_order(), *quick_route(33), *late]))
     found = figures(lookups.get_route_stats(db, lookups.load_subject(db, "t2")))
     assert found["route.late_share"][1] == "18%"
@@ -343,7 +343,7 @@ def test_complaint_candidates_are_the_sellers_past_low_score_screened_reviews(bu
         review("r2", "p2", text="Produto veio errado", score=3),
         review("r3", "p3", text="Ótimo, chegou antes", score=4),  # scored 4: not a candidate
         review("r4", "p3", text="Excelente", score=5),  # scored 5
-        review("r5", "p4", text="Nunca chegou", score=2, answered="2018-07-02 10:00:00"),  # after D
+        review("r5", "p4", text="Nunca chegou", score=2, answered="2026-07-02 10:00:00"),  # after D
         review("r6", "p4", text="Demorou muito", score=1),  # also a review of t1 itself
         review("r6", "t1", text="Demorou muito", score=1),
         review("r7", "x1", text="Não recebi o pedido", score=1),  # another seller
@@ -371,7 +371,7 @@ def test_complaint_candidates_query_binds_the_seller_id(build, open_db):
     """A seller ID with SQL in it is only a value (constitution.md §3.2.4)."""
     odd = "s1' OR '1'='1"
     pairs = [
-        (order("t1"), [item("t1", seller=odd, limit="2018-06-29 00:00:00")]),
+        (order("t1"), [item("t1", seller=odd, limit="2026-06-29 00:00:00")]),
         past("p1"),
         past("p2", seller=odd),
     ]

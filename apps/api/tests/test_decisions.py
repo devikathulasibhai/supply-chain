@@ -28,7 +28,7 @@ NOW = datetime(2026, 12, 29, 9, 15, 2, 123456, tzinfo=timezone.utc)
 
 def suggestion(suggestion_id="sug_a", order_id="t1", action="contact_seller",
                reason="The seller has not handed the order over in time."):
-    return PendingSuggestion(suggestion_id, "inv_x", order_id, "2018-06-30", action, reason, FIGURES)
+    return PendingSuggestion(suggestion_id, "inv_x", order_id, "2026-06-30", action, reason, FIGURES)
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_ac89_approve_saves_the_decision_time_and_suggested_text(store, pending)
     [row] = rows(store)
     assert row == {
         "id": 1, "suggestion_id": "sug_a", "investigation_id": "inv_x", "order_id": "t1",
-        "data_date": "2018-06-30", "action": "contact_seller",
+        "data_date": "2026-06-30", "action": "contact_seller",
         "suggested_text": "The seller has not handed the order over in time.",
         "final_text": "The seller has not handed the order over in time.",
         "decision": "approved", "decided_at": "2026-12-29T09:15:02Z",

@@ -14,7 +14,7 @@ from app.modules.demand import service
 from app.modules.risks.service import DATA_DATE
 
 TABLE_DEFS = {table.name: table for table in TABLES}
-D = date(2018, 6, 30)
+D = date(2026, 6, 30)
 
 
 def _create(conn: sqlite3.Connection, name: str) -> None:
@@ -145,9 +145,9 @@ def test_ac104_default_chart_is_the_56_days_ending_on_d_zeros_filled(make_db, op
     result = trend(make_db, open_db, data)
 
     assert result.data_date == D
-    assert (result.chart.start, result.chart.end, result.chart.days) == (date(2018, 5, 6), D, 56)
+    assert (result.chart.start, result.chart.end, result.chart.days) == (date(2026, 5, 6), D, 56)
     assert len(result.daily) == 56
-    assert [d.date for d in result.daily] == [date(2018, 5, 6) + timedelta(days=n) for n in range(56)]
+    assert [d.date for d in result.daily] == [date(2026, 5, 6) + timedelta(days=n) for n in range(56)]
     assert result.daily[0].units == 2 and result.daily[-1].units == 3
     assert sum(d.units for d in result.daily) == 5
     assert sum(1 for d in result.daily if d.units == 0) == 54
@@ -170,14 +170,14 @@ def test_ac105_each_item_counts_once_on_its_purchase_day_cancelled_included_item
 
 def test_ac106_totals_and_change_use_the_fixed_periods(make_db, open_db):
     data = base_data()
-    data.sale(date(2018, 6, 3), units=10)  # first day of the last 28 days
+    data.sale(date(2026, 6, 3), units=10)  # first day of the last 28 days
     data.sale(D, units=8)
-    data.sale(date(2018, 6, 2), units=6)  # last day of the 28 before
-    data.sale(date(2018, 5, 6), units=9)  # first day of the 28 before
+    data.sale(date(2026, 6, 2), units=6)  # last day of the 28 before
+    data.sale(date(2026, 5, 6), units=9)  # first day of the 28 before
     result = trend(make_db, open_db, data)
 
-    assert (result.period.start, result.period.end) == (date(2018, 6, 3), D)
-    assert (result.previous_period.start, result.previous_period.end) == (date(2018, 5, 6), date(2018, 6, 2))
+    assert (result.period.start, result.period.end) == (date(2026, 6, 3), D)
+    assert (result.previous_period.start, result.previous_period.end) == (date(2026, 5, 6), date(2026, 6, 2))
     assert (result.total, result.previous_total) == (18, 15)
     assert result.change_percent == pytest.approx(20.0)
 
@@ -191,13 +191,13 @@ def test_ac106_change_is_none_when_the_28_days_before_hold_no_units(make_db, ope
 
 def test_ac111_from_before_the_56_days_moves_only_the_chart_start(make_db, open_db):
     data = base_data()
-    data.sale(date(2018, 1, 1), units=7)
+    data.sale(date(2026, 1, 1), units=7)
     data.sale(D, units=4)
     default = trend(make_db, open_db, data)
-    early = trend(make_db, open_db, data, date(2018, 1, 1))
+    early = trend(make_db, open_db, data, date(2026, 1, 1))
 
-    assert (early.chart.start, early.chart.end) == (date(2018, 1, 1), D)
-    assert early.chart.days == (D - date(2018, 1, 1)).days + 1 == 181
+    assert (early.chart.start, early.chart.end) == (date(2026, 1, 1), D)
+    assert early.chart.days == (D - date(2026, 1, 1)).days + 1 == 181
     assert early.daily[0].units == 7
     assert early.chart_follows_range is True
     for field in ("total", "previous_total", "change_percent", "period", "previous_period",
@@ -208,10 +208,10 @@ def test_ac111_from_before_the_56_days_moves_only_the_chart_start(make_db, open_
 def test_ac111_from_after_the_56_day_start_leaves_56_days(make_db, open_db):
     data = base_data()
     data.sale(D, units=1)
-    for start_from in (date(2018, 9, 20), date(2018, 6, 1), date(2018, 5, 6)):
+    for start_from in (date(2026, 9, 20), date(2026, 6, 1), date(2026, 5, 6)):
         result = trend(make_db, open_db, data, start_from)
         assert (result.chart.start, result.chart.days, result.chart_follows_range) == (
-            date(2018, 5, 6), 56, False,
+            date(2026, 5, 6), 56, False,
         )
 
 
@@ -219,12 +219,12 @@ def test_ac111_from_after_the_56_day_start_leaves_56_days(make_db, open_db):
 
 
 def test_ac111_from_before_the_first_recorded_order_day_starts_the_chart_on_that_day(make_db, open_db):
-    first = date(2018, 1, 1)
+    first = date(2026, 1, 1)
     data = base_data()
     data.sale(first, units=7, status="canceled")  # any status counts as a recorded order
     data.sale(D, units=4)
     default = trend(make_db, open_db, data)
-    for start_from in (date(2017, 6, 1), date(1, 1, 1)):
+    for start_from in (date(2025, 6, 1), date(1, 1, 1)):
         result = trend(make_db, open_db, data, start_from)
         assert (result.chart.start, result.chart.end) == (first, D)
         assert result.chart.days == len(result.daily) == 181
@@ -235,7 +235,7 @@ def test_ac111_from_before_the_first_recorded_order_day_starts_the_chart_on_that
 
 
 def test_ac111_from_on_or_after_the_first_recorded_order_day_is_not_limited(make_db, open_db):
-    first = date(2018, 1, 1)
+    first = date(2026, 1, 1)
     data = base_data()
     data.sale(first, units=1)
     data.sale(D, units=1)
@@ -249,33 +249,33 @@ def test_ac111_from_on_or_after_the_first_recorded_order_day_is_not_limited(make
 def test_oq11_first_order_inside_the_56_days_keeps_56_days_without_the_limit_flag(make_db, open_db):
     data = base_data()
     data.sale(D, units=3)  # the only order is on D, inside the 56 days (spec §13 OQ-12)
-    for start_from in (None, date(2018, 1, 1), date(1, 1, 1)):
+    for start_from in (None, date(2026, 1, 1), date(1, 1, 1)):
         result = trend(make_db, open_db, data, start_from)
-        assert (result.chart.start, result.chart.days) == (date(2018, 5, 6), 56)
+        assert (result.chart.start, result.chart.days) == (date(2026, 5, 6), 56)
         assert (result.chart_follows_range, result.chart_start_limited) == (False, False)
 
 
 def test_oq11_first_order_on_the_56th_day_is_limited_there(make_db, open_db):
-    base_start = date(2018, 5, 6)
+    base_start = date(2026, 5, 6)
     data = base_data()
     data.sale(base_start, units=1)
-    result = trend(make_db, open_db, data, date(2018, 1, 1))
+    result = trend(make_db, open_db, data, date(2026, 1, 1))
     assert (result.chart.start, result.chart.days) == (base_start, 56)
     assert (result.chart_follows_range, result.chart_start_limited) == (False, True)
 
 
 def test_oq11_no_orders_keeps_the_56_days(make_db, open_db):
     result = trend(make_db, open_db, base_data(), date(1, 1, 1))
-    assert (result.chart.start, result.chart.days, result.total) == (date(2018, 5, 6), 56, 0)
+    assert (result.chart.start, result.chart.days, result.total) == (date(2026, 5, 6), 56, 0)
     assert (result.chart_follows_range, result.chart_start_limited) == (False, False)
 
 
 def test_oq11_orders_after_d_do_not_move_the_first_recorded_order_day_later(make_db, open_db):
     data = base_data()
-    data.sale(date(2017, 3, 1), units=1)
-    data.sale(date(2018, 10, 11), units=5)  # like the demo orders
+    data.sale(date(2025, 3, 1), units=1)
+    data.sale(date(2026, 10, 11), units=5)  # like the demo orders
     result = trend(make_db, open_db, data, date(1, 1, 1))
-    assert (result.chart.start, result.chart_start_limited) == (date(2017, 3, 1), True)
+    assert (result.chart.start, result.chart_start_limited) == (date(2025, 3, 1), True)
 
 
 def test_ac113_sales_after_d_change_nothing(make_db, open_db):
@@ -283,7 +283,7 @@ def test_ac113_sales_after_d_change_nothing(make_db, open_db):
     data.sale(D, units=1, time="23:59:59")  # the last second of D still counts
     before = trend(make_db, open_db, data)
     data.sale(D + timedelta(days=1), units=5, time="00:00:00")
-    data.sale(date(2018, 10, 11), units=20, status="processing")  # like the demo orders
+    data.sale(date(2026, 10, 11), units=20, status="processing")  # like the demo orders
     after = trend(make_db, open_db, data)
 
     assert before.total == after.total == 1
@@ -300,8 +300,8 @@ def test_br109_retail_store_data_is_never_read(make_db, open_db):
 
 # --- T3: category labels (spec §7.2) ----------------------------------------------------
 
-LAST = date(2018, 6, 3)
-BEFORE = date(2018, 5, 6)
+LAST = date(2026, 6, 3)
+BEFORE = date(2026, 5, 6)
 
 
 def categories(data: Data, spec: dict[str, tuple[int, int]], english: bool = True) -> Data:
@@ -388,7 +388,7 @@ def test_ac107_category_lists_ignore_the_date_range_and_sales_after_d(make_db, o
     data = categories(base_data(), {"up": (20, 60)})
     data.spread("p-up", 500, D + timedelta(days=1), 10)
     default = trend(make_db, open_db, data)
-    early = trend(make_db, open_db, data, date(2017, 1, 1))
+    early = trend(make_db, open_db, data, date(2025, 1, 1))
     assert [(t.units, t.previous_units) for t in default.increasing] == [(60, 20)]
     assert early.increasing == default.increasing
 
@@ -466,35 +466,35 @@ def test_ac104_get_trend_returns_the_spec_fields(client):
         "data_date", "period", "previous_period", "chart", "chart_follows_range", "chart_start_limited", "total",
         "previous_total", "change_percent", "daily", "increasing", "decreasing", "label_rule",
     }
-    assert body["data_date"] == "2018-06-30"
-    assert body["chart"] == {"start": "2018-05-06", "end": "2018-06-30", "days": 56}
-    assert body["daily"][-1] == {"date": "2018-06-30", "units": 2}
+    assert body["data_date"] == "2026-06-30"
+    assert body["chart"] == {"start": "2026-05-06", "end": "2026-06-30", "days": 56}
+    assert body["daily"][-1] == {"date": "2026-06-30", "units": 2}
 
 
 def test_ac111_from_query_parameter_moves_the_chart(client):
     data = base_data()
-    data.sale(date(2018, 1, 1), units=1)  # the first recorded order (plan §18 #4)
+    data.sale(date(2026, 1, 1), units=1)  # the first recorded order (plan §18 #4)
     data.sale(D, units=2)
-    body = client(data).get("/api/demand/trend", params={"from": "2018-01-01"}).json()
-    assert body["chart"]["start"] == "2018-01-01"
+    body = client(data).get("/api/demand/trend", params={"from": "2026-01-01"}).json()
+    assert body["chart"]["start"] == "2026-01-01"
     assert body["chart_follows_range"] is True
     assert body["total"] == 2
 
 
 def test_ac111_get_very_early_from_answers_with_the_first_recorded_order_day(client):
     data = base_data()
-    data.sale(date(2016, 9, 4), units=1)
+    data.sale(date(2024, 9, 4), units=1)
     data.sale(D, units=2)
     response = client(data).get("/api/demand/trend", params={"from": "0001-01-01"})
     assert response.status_code == 200
     body = response.json()
-    assert body["chart"] == {"start": "2016-09-04", "end": "2018-06-30", "days": 665}
+    assert body["chart"] == {"start": "2024-09-04", "end": "2026-06-30", "days": 665}
     assert len(body["daily"]) == 665
     assert (body["chart_follows_range"], body["chart_start_limited"]) == (True, True)
     assert body["total"] == 2
 
 
-@pytest.mark.parametrize("timestamp", ["09/04/2016 21:15:19", " 2016-09-04 21:15:19", "2018-06-3x 10:00:00"])
+@pytest.mark.parametrize("timestamp", ["09/04/2024 21:15:19", " 2024-09-04 21:15:19", "2026-06-3x 10:00:00"])
 def test_ac112_malformed_purchase_timestamp_answers_503_not_500(client, timestamp):
     data = base_data()
     data.sale(D, units=2)

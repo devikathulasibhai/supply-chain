@@ -252,7 +252,7 @@ def matched(o):
 
 
 def test_ac46_the_endpoint_returns_the_handover_reason(api):
-    o = order("o1"), [item("o1", limit="2018-06-26 00:00:00")]
+    o = order("o1"), [item("o1", limit="2026-06-26 00:00:00")]
     [listed] = api([o]).json()["orders"]
     assert listed["reasons"] == [{
         "rule": "RK2", "severity": "High",
@@ -262,10 +262,10 @@ def test_ac46_the_endpoint_returns_the_handover_reason(api):
 
 
 def test_ac48_every_listed_order_has_one_reason_per_matched_rule(api):
-    three = order("three", purchased="2018-06-25 10:00:00", approved=None, promised="2018-07-02 00:00:00"), [
-        item("three", limit="2018-06-29 00:00:00")]
-    near = order("near", promised="2018-07-01 00:00:00"), [item("near")]
-    late = order("late"), [item("late", limit="2018-06-20 00:00:00")]
+    three = order("three", purchased="2026-06-25 10:00:00", approved=None, promised="2026-07-02 00:00:00"), [
+        item("three", limit="2026-06-29 00:00:00")]
+    near = order("near", promised="2026-07-01 00:00:00"), [item("near")]
+    late = order("late"), [item("late", limit="2026-06-20 00:00:00")]
 
     body = api([three, near, late]).json()
 
@@ -284,7 +284,7 @@ def test_ac48_every_listed_order_has_one_reason_per_matched_rule(api):
 
 def test_ac51_reasons_show_without_an_ai_key_and_risks_never_imports_llm(api, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    body = api([(order("o1"), [item("o1", limit="2018-06-26 00:00:00")])]).json()
+    body = api([(order("o1"), [item("o1", limit="2026-06-26 00:00:00")])]).json()
     assert body["orders"]
     assert all(o["reasons"] for o in body["orders"])
     module_dir = Path(service.__file__).parent
@@ -294,7 +294,7 @@ def test_ac51_reasons_show_without_an_ai_key_and_risks_never_imports_llm(api, mo
 
 
 def test_ac56_the_response_keeps_every_ov04_field_and_only_adds_reasons(api):
-    body = api([(order("o1"), [item("o1", limit="2018-06-26 00:00:00")])]).json()
+    body = api([(order("o1"), [item("o1", limit="2026-06-26 00:00:00")])]).json()
     assert set(body["orders"][0]) == OV04_ORDER_FIELDS | {"reasons"}
 
 
@@ -303,7 +303,7 @@ def test_error_a_failing_sentence_answers_503_and_caches_nothing(api, monkeypatc
         raise ValueError("boom")
 
     monkeypatch.setitem(reasons.SENTENCES, "RK2", broken)
-    response = api([(order("o1"), [item("o1", limit="2018-06-26 00:00:00")])])
+    response = api([(order("o1"), [item("o1", limit="2026-06-26 00:00:00")])])
     assert response.status_code == 503
     assert response.json() == {"detail": {
         "code": "RISK_DATA_UNAVAILABLE", "message": "At-risk orders are not available right now.",

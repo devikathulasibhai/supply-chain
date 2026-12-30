@@ -21,14 +21,20 @@ NOT_AT_RISK = "Not at risk"
 GROUPS = (*service.LEVEL_ORDER, NOT_AT_RISK)
 
 
+EVALUATION_MONTHS = 11
+
+
 def evaluation_dates() -> list[date]:
-    """Month ends from 31 July 2017 to 31 May 2018 (spec §7.2, §13 OQ-03)."""
-    dates, year, month = [], 2017, 7
-    while (year, month) <= (2018, 5):
-        first_of_next = date(year + month // 12, month % 12 + 1, 1)
-        dates.append(first_of_next - timedelta(days=1))
-        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return dates
+    """The 11 month ends before the data date's month, oldest first (spec §7.2, §13 OQ-03).
+
+    With the data date 30 June 2026: 31 July 2025 to 31 May 2026 (31 July 2017 to 31 May 2018
+    in the Kaggle source, before app.db.date_shift).
+    """
+    dates, month_end = [], service.DATA_DATE.replace(day=1) - timedelta(days=1)
+    for _ in range(EVALUATION_MONTHS):
+        dates.append(month_end)
+        month_end = month_end.replace(day=1) - timedelta(days=1)
+    return dates[::-1]
 
 
 @dataclass

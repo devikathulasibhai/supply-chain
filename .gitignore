@@ -9,3 +9,5 @@ __pycache__/
 
 # Raw Kaggle dataset (Olist); download separately, never commit
 data/raw/
+# Backups written by python -m app.db.date_shift
+data/backups/
