@@ -3,7 +3,7 @@ plan_id: OV-13
 title: Clickable risk count and risk breakdown page
 intent: tasks/work/OV-04/OV-13/intent.md
 spec: tasks/work/OV-04/OV-13/spec.md
-status: in-review
+status: done
 version: 0.5
 author: Agent
 plan_approver: Devika

@@ -31,3 +31,17 @@ def openai_model() -> str:
 def olist_raw_dir() -> Path:
     """Folder holding the unzipped Kaggle Olist CSVs. Override with OLIST_RAW_DIR."""
     return Path(os.environ.get("OLIST_RAW_DIR", REPO_ROOT / "data" / "raw"))
+
+
+# DR-06 (spec tasks/work/OV-04/DR-06/spec.md §6.3, §13 OQ-01, OQ-02).
+DEFAULT_OPENAI_EMBEDDING_MODEL = "text-embedding-3-small"
+
+
+def openai_embedding_model() -> str:
+    """Embedding model for the review index and its queries. Set with OPENAI_EMBEDDING_MODEL."""
+    return os.environ.get("OPENAI_EMBEDDING_MODEL") or DEFAULT_OPENAI_EMBEDDING_MODEL
+
+
+def review_index_path() -> Path:
+    """The review index file, kept apart from the imported database. Override with REVIEW_INDEX_PATH."""
+    return Path(os.environ.get("REVIEW_INDEX_PATH", REPO_ROOT / "data" / "review-index.db"))
