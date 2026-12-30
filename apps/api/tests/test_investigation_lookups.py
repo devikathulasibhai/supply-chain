@@ -331,3 +331,87 @@ def test_a_route_late_share_of_seven_in_forty_reads_eighteen_percent(make_db, op
     found = figures(lookups.get_route_stats(db, lookups.load_subject(db, "t2")))
     assert found["route.late_share"][1] == "18%"
     assert found["route.overall_late_share"][1] == "18%"
+
+
+# --- T21 (v0.15): complaint candidates and the complaints.found figure (spec §6.4, §7 step 3a) ----
+
+
+def test_complaint_candidates_are_the_sellers_past_low_score_screened_reviews(build, open_db):
+    pairs = [rk2_order("t1"), past("p1"), past("p2"), past("p3"), past("p4"), past("x1", seller="s2")]
+    reviews = [
+        review("r1", "p1", text="Atraso na entrega, chegou depois do prazo", score=1),
+        review("r2", "p2", text="Produto veio errado", score=3),
+        review("r3", "p3", text="Ótimo, chegou antes", score=4),  # scored 4: not a candidate
+        review("r4", "p3", text="Excelente", score=5),  # scored 5
+        review("r5", "p4", text="Nunca chegou", score=2, answered="2018-07-02 10:00:00"),  # after D
+        review("r6", "p4", text="Demorou muito", score=1),  # also a review of t1 itself
+        review("r6", "t1", text="Demorou muito", score=1),
+        review("r7", "x1", text="Não recebi o pedido", score=1),  # another seller
+        review("r8", "p1", text="Falei com Maria Silva e nada", score=1),  # may name a person
+        review("r9", "p2", text="   ", score=1),  # blank
+    ]
+    db = open_db(build(pairs, reviews))
+    found = lookups.complaint_candidates(db, lookups.load_subject(db, "t1"))
+    assert [(c.review_id, c.score, c.comment) for c in found] == [
+        ("r1", 1, "Atraso na entrega, chegou depois do prazo"),
+        ("r2", 3, "Produto veio errado"),
+    ]
+    assert all(c.answered_on <= D for c in found)
+
+
+def test_complaint_candidates_use_the_screened_comment(build, open_db):
+    pairs = [rk2_order("t1"), past("p1")]
+    reviews = [review("r1", "p1", text="Não chegou, liguei para 11 98765-4321", score=1)]
+    db = open_db(build(pairs, reviews))
+    (found,) = lookups.complaint_candidates(db, lookups.load_subject(db, "t1"))
+    assert "98765" not in found.comment and "[removed]" in found.comment
+
+
+def test_complaint_candidates_query_binds_the_seller_id(build, open_db):
+    """A seller ID with SQL in it is only a value (constitution.md §3.2.4)."""
+    odd = "s1' OR '1'='1"
+    pairs = [
+        (order("t1"), [item("t1", seller=odd, limit="2018-06-29 00:00:00")]),
+        past("p1"),
+        past("p2", seller=odd),
+    ]
+    path = build(pairs, [review("r1", "p1", text="Atrasou", score=1),
+                         review("r2", "p2", text="Atrasou", score=1)])
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM olist_sellers")
+    conn.executemany("INSERT INTO olist_sellers (seller_id, seller_state) VALUES (?, ?)",
+                     [("s1", "SP"), (odd, "SP")])
+    conn.commit()
+    conn.close()
+    db = open_db(path)
+    found = lookups.complaint_candidates(db, lookups.load_subject(db, "t1"))
+    assert [c.review_id for c in found] == ["r2"]
+
+
+@pytest.mark.parametrize("found, candidates, display", [
+    (None, 0, "Not available"),
+    (None, 4, "Not available"),
+    (0, 0, "No past reviews"),
+    (0, 3, "0"),
+    (2, 3, "2"),
+    (5, 9, "5"),
+])
+def test_complaints_figure_reads_as_the_spec_says(found, candidates, display):
+    figure = lookups.complaints_figure(found, candidates=candidates)
+    assert (figure.key, figure.label, figure.value, figure.display) == (
+        "complaints.found", "Past reviews about delivery problems", found, display)
+
+
+def test_the_four_lookups_are_unchanged_by_the_complaint_lookup():
+    assert list(lookups.LOOKUPS) == ["get_order_risk", "get_seller_history", "get_route_stats",
+                                     "get_review_scores"]
+    assert lookups.COMPLAINT_LOOKUP == "get_delivery_complaints"
+
+
+def test_complaint_candidates_with_no_main_seller_are_not_available(build, open_db):
+    import dataclasses
+
+    db = open_db(build([rk2_order("t1"), past("p1")], [review("r1", "p1", text="Atrasou", score=1)]))
+    subject = lookups.load_subject(db, "t1")
+    no_seller = dataclasses.replace(subject, facts=dataclasses.replace(subject.facts, main_seller=None))
+    assert lookups.complaint_candidates(db, no_seller) is None

@@ -13,6 +13,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Any, Callable
 
+from app.modules.reviews.evidence import screen
 from app.modules.risks.reasons import half_up
 from app.modules.risks.schemas import AtRiskOrder
 from app.modules.risks.service import (
@@ -24,6 +25,7 @@ from app.modules.risks.service import (
     OrderFacts,
     RiskDataUnavailable,
     order_facts,
+    review_candidates,
     score_orders,
 )
 
@@ -266,3 +268,53 @@ LOOKUPS: dict[str, Callable[[sqlite3.Connection, Subject], list[Figure]]] = {
     "get_route_stats": get_route_stats,
     "get_review_scores": get_review_scores,
 }
+
+
+# --- v0.10: the complaint lookup's candidates and figure (spec §6.4, §6.5, §7 step 3a) ------------
+
+COMPLAINT_LOOKUP = "get_delivery_complaints"  # the fifth lookup; its search is in complaints.py
+COMPLAINT_SCORES = frozenset({1, 2, 3})  # spec §13 OQ-23: only low scores are candidates
+
+
+@dataclass(frozen=True)
+class ComplaintCandidate:
+    """One of the seller's past low-score reviews, with its comment as it may be used."""
+
+    review_id: str
+    score: int
+    answered_on: date
+    comment: str  # screened with DR-06's screen() (BR73)
+
+
+def complaint_candidates(db: sqlite3.Connection, subject: Subject) -> list[ComplaintCandidate] | None:
+    """The seller's past reviews scored 1–3 whose comment screening keeps (BR93).
+
+    The seller list of DR-06's `review_candidates`: answered on or before `D`, never a review
+    of this order, each review once with its earliest answer. None when the order has no main
+    seller, so the figure reads "Not available" rather than "No past reviews".
+    """
+    seller = subject.facts.main_seller
+    if seller is None:
+        return None
+    rows, _ = review_candidates(
+        db, subject.order.order_id, seller.seller_id, None, subject.history.as_of
+    )
+    kept = []
+    for row in rows:
+        if row.score not in COMPLAINT_SCORES:
+            continue
+        comment = screen(row.text)
+        if comment is not None:
+            kept.append(ComplaintCandidate(row.review_id, row.score, row.answered_on, comment))
+    return kept
+
+
+def complaints_figure(found: int | None, *, candidates: int) -> Figure:
+    """`complaints.found`: None reads "Not available"; 0 with no candidates "No past reviews" (BR96)."""
+    if found is None:
+        display = NOT_AVAILABLE
+    elif found == 0 and candidates == 0:
+        display = NO_PAST_REVIEWS
+    else:
+        display = str(found)
+    return Figure("complaints.found", "Past reviews about delivery problems", found, display)

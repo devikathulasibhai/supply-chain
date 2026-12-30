@@ -70,6 +70,54 @@ def chat_completion(
     return (client or get_llm_client()).chat.completions.create(messages=messages, **params)
 
 
+# DR-07 v0.6 (spec tasks/work/OV-04/DR-07/spec.md §4, §13 OQ-15): a LangChain chat model for
+# the investigation agent, built on this module's client so the key and client stay here.
+class _NoAsyncClient:
+    """Stands in for ChatOpenAI's async client, so that it does not build a second client
+    with its own key and connection pool; the agent only calls the model synchronously."""
+
+    def __bool__(self) -> bool:
+        return True
+
+    def __getattr__(self, name: str) -> Any:
+        raise RuntimeError("chat_model() supports synchronous calls only")
+
+
+def chat_model(
+    *,
+    timeout: float,
+    max_retries: int,
+    max_completion_tokens: int,
+    client: openai.OpenAI | None = None,
+):
+    """A LangChain ``ChatOpenAI`` on ``client`` (default: the shared client) and OPENAI_MODEL.
+
+    Each attempt waits at most ``timeout`` seconds, with ``max_retries`` retries, as the SDK
+    applies them through ``with_options``. ``reasoning_effort`` is ``"none"`` because the agent
+    binds function tools (see ``chat_completion``); it always uses Chat Completions, never the
+    Responses API. Raises ``LLMNotConfiguredError`` with no key.
+    API errors come back as the SDK's typed exceptions (LangChain's own error classes subclass
+    them). Tests pass a fake client; nothing here opens a connection.
+    """
+    from langchain_openai import ChatOpenAI
+
+    limited = (client or get_llm_client()).with_options(timeout=timeout, max_retries=max_retries)
+    return ChatOpenAI(
+        model=openai_model(),
+        root_client=limited,
+        client=limited.chat.completions,
+        root_async_client=_NoAsyncClient(),
+        async_client=_NoAsyncClient(),
+        api_key="not-used",
+        max_completion_tokens=max_completion_tokens,
+        reasoning_effort="none",
+        max_retries=0,
+        # Chat Completions, as `chat_completion` uses (DR-07 spec §6.6: same API). LangChain
+        # would otherwise switch gpt-6 models with tools to the Responses API.
+        use_responses_api=False,
+    )
+
+
 # DR-06 (spec tasks/work/OV-04/DR-06/spec.md §4, §6.4, §6.5): embeddings for the review index.
 EMBEDDING_DIMENSIONS = 256
 EMBEDDING_TIMEOUT_SECONDS = 10.0

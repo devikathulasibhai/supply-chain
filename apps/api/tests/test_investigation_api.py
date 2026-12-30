@@ -270,3 +270,93 @@ def test_spec9_agent_and_service_never_import_the_decision_store():
     pattern = re.compile(r"^\s*(?:import|from)\s+\S*decisions\b|import\s+.*\bdecisions\b", re.MULTILINE)
     for name in ("agent.py", "service.py"):
         assert not pattern.search((folder / name).read_text(encoding="utf-8")), name
+
+
+# --- T25 (v0.17): the route with the complaint lookup, Weaviate unset and set (AC-99, AC-102) ----
+
+from app.modules.investigations import complaints  # noqa: E402
+from tests.test_complaints import COLLECTION, Recorder, graphql_answer, rid  # noqa: E402
+from tests.test_investigation_agent import ScriptWithEmbeddings  # noqa: E402
+
+COMPLAINT = "get_delivery_complaints"
+LATE = "Atrasou muito, chegou depois do prazo"
+
+
+@pytest.fixture(autouse=True)
+def no_weaviate_and_a_fresh_query_vector(monkeypatch):
+    """Whatever .env holds, no API test reaches Weaviate; the query vector is re-embedded."""
+    for name in ("WEAVIATE_URL", "WEAVIATE_API_KEY", "WEAVIATE_COLLECTION"):
+        monkeypatch.delenv(name, raising=False)
+    complaints.clear_cache()
+    yield
+    complaints.clear_cache()
+
+
+@pytest.fixture
+def reviews_api(build, monkeypatch, tmp_path):
+    """POST …/investigation over t1 and its seller's past reviews (two scored 1–2, one 5)."""
+    path = build([rk2_order("t1"), past("p1"), past("p2"), past("p3")],
+                 [review(rid(1), "p1", text=LATE, score=1), review(rid(2), "p2", text="Veio errado", score=2),
+                  review(rid(3), "p3", text="Ótimo", score=5)])
+    monkeypatch.setenv("DATABASE_PATH", str(path))
+    monkeypatch.setenv("DECISIONS_DB_PATH", str(tmp_path / "store" / "decisions.db"))
+    agent.PENDING.clear()
+
+    def post(client):
+        monkeypatch.setattr(agent, "get_llm_client", lambda: client)
+        return TestClient(app).post(URL.format("t1"))
+
+    post.path = path
+    yield post
+    agent.PENDING.clear()
+
+
+def complaints_figure(response):
+    return next(f for f in response.json()["checked"] if f["key"] == "complaints.found")
+
+
+def test_ac102_with_weaviate_unset_the_route_answers_ready_with_not_available(reviews_api):
+    before = digest(reviews_api.path)
+    client = ScriptWithEmbeddings(tools(COMPLAINT), final(GOOD))
+    response = reviews_api(client)
+    assert response.status_code == 200 and response.json()["status"] == "ready"
+    assert complaints_figure(response) == {"key": "complaints.found", "label": "Past reviews about delivery problems",
+                                           "value": None, "display": "Not available"}
+    assert client.embeddings.calls == []
+    assert digest(reviews_api.path) == before
+
+
+def test_ac100_with_weaviate_set_the_route_shows_the_count_and_never_a_comment(reviews_api, monkeypatch):
+    before = digest(reviews_api.path)
+    recorder = Recorder(lambda r: graphql_answer((rid(1), 0.2)))
+    monkeypatch.setattr(complaints, "connect", lambda: (recorder.client(), COLLECTION))
+    client = ScriptWithEmbeddings(tools(COMPLAINT), final(GOOD))
+    response = reviews_api(client)
+    assert response.status_code == 200 and response.json()["status"] == "ready"
+    assert complaints_figure(response)["value"] == 1 and complaints_figure(response)["display"] == "1"
+    assert LATE not in response.text and rid(1) not in response.text
+    assert len(recorder.requests) == 1
+    assert digest(reviews_api.path) == before
+
+
+def test_ac102_a_dummy_weaviate_url_that_cannot_be_reached_still_answers_ready(reviews_api, monkeypatch):
+    """Settings present but the cluster is unreachable: "Not available", never a 503 (BR96).
+    The transport refuses the connection, so nothing leaves the machine."""
+    monkeypatch.setenv("WEAVIATE_URL", "https://127.0.0.1:9")
+    monkeypatch.setenv("WEAVIATE_API_KEY", "dummy-key")
+    real = complaints.connect
+
+    def refused(request):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(complaints, "connect",
+                        lambda: real(http=httpx.Client(transport=httpx.MockTransport(refused))))
+    response = reviews_api(ScriptWithEmbeddings(tools(COMPLAINT), final(GOOD)))
+    assert response.status_code == 200 and response.json()["status"] == "ready"
+    assert complaints_figure(response)["display"] == "Not available"
+
+
+def test_ac99_without_the_complaint_lookup_the_answer_is_as_before(reviews_api):
+    response = reviews_api(ScriptWithEmbeddings(final(GOOD)))
+    assert response.status_code == 200
+    assert all(f["key"] != "complaints.found" for f in response.json()["checked"])
