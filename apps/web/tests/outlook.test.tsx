@@ -410,11 +410,13 @@ describe("OverviewPage with expected demand", () => {
     const delivery = children.indexOf(container.querySelectorAll("section")[2]);
     const trends = children.indexOf(screen.getByRole("region", { name: "Demand trends" }));
     expect(delivery).toBeGreaterThanOrEqual(0);
-    expect(own).toBeGreaterThan(delivery);
+    // The at-risk card sits directly under delivery performance, then this section.
+    const atRisk = children.indexOf(screen.getByRole("region", { name: "Orders at risk" }));
+    expect(atRisk).toBe(delivery + 1);
+    expect(own).toBe(atRisk + 1);
     expect(trends).toBe(own + 1);
-    // OV-07 AC-104 and OV-13 still hold: demand trends second-to-last, the at-risk card last.
-    expect(trends).toBe(children.length - 2);
-    expect(page.lastElementChild).not.toBe(region());
+    // Demand trends is last on the page.
+    expect(trends).toBe(children.length - 1);
     expect(container.querySelectorAll("section")).toHaveLength(3);
     // The other sections answer 404 here and show their own alerts; this one adds none.
     expect(within(region()).queryByRole("alert")).toBeNull();

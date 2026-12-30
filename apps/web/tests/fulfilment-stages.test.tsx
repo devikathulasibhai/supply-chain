@@ -469,3 +469,68 @@ describe("OrderVolume and OverviewPage", () => {
     expect(total).toBe(6_493);
   });
 });
+
+// --- One period filter for Orders placed, Fulfilment status and Delivery performance ----
+
+const deliveryRequests = (mock: ReturnType<typeof vi.fn>) =>
+  mock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith("/api/orders/delivery"));
+const volumeRequests = (mock: ReturnType<typeof vi.fn>) =>
+  mock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith("/api/orders/volume"));
+
+describe("Overview period filter", () => {
+  test("the overview shows one Period filter, above Orders placed, and no date fields in the sections", async () => {
+    routedFetch();
+
+    const { container } = render(<OverviewPage />);
+
+    const filter = await screen.findByRole("group", { name: "Period" });
+    expect(within(filter).queryByRole("heading")).toBeNull();
+    expect(screen.getAllByLabelText("Start date")).toHaveLength(1);
+    expect(within(filter).getByLabelText("Start date")).toBeTruthy();
+    const firstSection = container.querySelector("section");
+    expect(firstSection).not.toBeNull();
+    expect(filter.compareDocumentPosition(firstSection!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(firstSection!).queryByLabelText("Start date")).toBeNull();
+  });
+
+  test("changing the filter requests the new period for all three sections", async () => {
+    const fetchMock = routedFetch();
+    render(<OverviewPage />);
+    await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
+
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2018-08-01" } });
+
+    await waitFor(() => expect(shownStages()[3]).toEqual(["Delivered", "6,340"]));
+    const query = "?start=2018-08-01&end=2018-10-17";
+    expect(volumeRequests(fetchMock)).toEqual(["/api/orders/volume", `/api/orders/volume${query}`]);
+    expect(stageRequests(fetchMock)).toContain(`/api/orders/stages${query}`);
+    await waitFor(() => expect(deliveryRequests(fetchMock)).toContain(`/api/orders/delivery${query}`));
+    expect((screen.getByLabelText("Start date") as HTMLInputElement).value).toBe("2018-08-01");
+  });
+
+  test("a start after the end shows the message in the filter and keeps the shown period", async () => {
+    const fetchMock = routedFetch();
+    render(<OverviewPage />);
+    await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse(422, { detail: { code: "PERIOD_START_AFTER_END", message: "x" } }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2018-10-18" } });
+
+    const filter = screen.getByRole("group", { name: "Period" });
+    await within(filter).findByText("The start date must be on or before the end date.");
+    expect(shownStages()[4]).toEqual(["Cancelled", "8"]);
+    expect(stageRequests(fetchMock)).toEqual(["/api/orders/stages"]);
+  });
+
+  test("OrderVolume with periodFields false shows no date fields and asks for the given period", async () => {
+    const fetchMock = stubFetch(jsonResponse(200, volumeFor("2018-08-01", "2018-08-28", 6_493)));
+
+    render(<OrderVolumeSection periodFields={false} period={{ start: "2018-08-01", end: "2018-08-28" }} />);
+
+    await screen.findByText("6,493");
+    expect(screen.queryByLabelText("Start date")).toBeNull();
+    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/volume?start=2018-08-01&end=2018-08-28");
+  });
+});

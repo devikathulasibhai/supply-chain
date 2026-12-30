@@ -241,7 +241,7 @@ function routedOverview(summary: () => Response) {
 }
 
 describe("OverviewPage with the at-risk card", () => {
-  test("AC-57: the card comes after Delivery performance, and the three sections stay as they are", async () => {
+  test("AC-57: the card comes directly after Delivery performance, and the three sections stay as they are", async () => {
     routedOverview(() => json(SUMMARY));
     const { container } = render(<OverviewPage />);
 
@@ -249,7 +249,8 @@ describe("OverviewPage with the at-risk card", () => {
     expect(container.querySelectorAll("section")).toHaveLength(3);
     const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
     expect(headings.indexOf("Orders at risk")).toBeGreaterThan(headings.indexOf("Delivery performance"));
-    expect(container.lastElementChild).toBe(card());
+    const children = [...container.children];
+    expect(children.indexOf(card())).toBe(children.indexOf(container.querySelectorAll("section")[2]) + 1);
   });
 
   test("AC-67: an unavailable summary leaves the other overview sections working", async () => {

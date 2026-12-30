@@ -428,15 +428,15 @@ function routedOverview(demand: (url: string) => Response, volumeOk = true) {
 }
 
 describe("OverviewPage with the demand section", () => {
-  test("AC-104: the demand section comes after Delivery performance and before the at-risk card", async () => {
+  test("AC-104: the demand section comes after Delivery performance and the at-risk card, last on the page", async () => {
     routedOverview(() => json(trend()));
     const { container } = render(<OverviewPage />);
     await screen.findByRole("heading", { name: "Units ordered, as of 30 June 2018" });
     const regions = [...container.children];
     const demand = screen.getByRole("region", { name: "Demand trends" });
     const atRisk = screen.getByRole("region", { name: "Orders at risk" });
-    expect(regions.indexOf(demand)).toBe(regions.length - 2);
-    expect(regions.indexOf(atRisk)).toBe(regions.length - 1);
+    expect(regions.indexOf(demand)).toBe(regions.length - 1);
+    expect(regions.indexOf(atRisk)).toBeLessThan(regions.indexOf(demand));
     expect(container.querySelectorAll("section")).toHaveLength(3); // the existing three stay as they are
   });
 

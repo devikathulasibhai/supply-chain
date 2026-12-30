@@ -325,7 +325,6 @@ describe("DailyOrdersChart", () => {
 // --- T8: OrderVolume --------------------------------------------------------------------
 
 const UNAVAILABLE = "Order volumes are not available right now.";
-const NO_EARLIER = "No earlier orders to compare";
 
 function deferred() {
   let resolve!: (response: Response) => void;
@@ -360,7 +359,6 @@ describe("OrderVolume", () => {
 
     expect(section(container).getAttribute("aria-busy")).toBe("true");
     expect(figure("Orders placed")).toBe("");
-    expect(figure("Change from previous period")).toBe("");
     expect(section(container).textContent).not.toMatch(/load/i);
     await act(async () => pending.resolve(jsonResponse(200, volume())));
     expect(section(container).getAttribute("aria-busy")).toBe("false");
@@ -387,20 +385,14 @@ describe("OrderVolume", () => {
     expect(figure("Orders placed")).toBe("0");
   });
 
-  test("AC-2: shows the change as a signed whole number", async () => {
-    await renderLoaded(jsonResponse(200, volume({ change_percent: -98.48 })));
-    expect(figure("Change from previous period")).toBe("\u221298%");
+  test("the change from the previous period is not shown", async () => {
+    const { container } = await renderLoaded(jsonResponse(200, volume({ change_percent: 64.3 })));
+    expect(screen.queryByText("Change from previous period")).toBeNull();
+    expect(section(container).textContent).not.toContain("%");
     cleanup();
 
-    await renderLoaded(jsonResponse(200, volume({ change_percent: 64.3 })));
-    expect(figure("Change from previous period")).toBe("+64%");
-  });
-
-  test("AC-6: shows 'No earlier orders to compare' and no percentage", async () => {
-    const { container } = await renderLoaded(jsonResponse(200, volume({ previous_total: 0, change_percent: null })));
-
-    expect(figure("Change from previous period")).toBe(NO_EARLIER);
-    expect(section(container).textContent).not.toContain("%");
+    await renderLoaded(jsonResponse(200, volume({ previous_total: 0, change_percent: null })));
+    expect(screen.queryByText("No earlier orders to compare")).toBeNull();
   });
 
   test("unavailable: 503 or network failure shows only the unavailable message", async () => {
@@ -495,7 +487,6 @@ describe("OverviewPage", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Supply Chain");
     await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
     expect(fetchMock).toHaveBeenCalledWith("/api/orders/volume", expect.anything());
-    expect(figure("Change from previous period")).toBe("+64%");
     // Count only the section's own controls (the chart's day bars), not the page layout's
     // buttons such as Menu (OV-01 plan §18 row 2).
     const orderVolume = screen.getByText("Orders placed").closest("section") as HTMLElement;

@@ -1337,3 +1337,14 @@ a:hover {
     max-width: 100%;
   }
 }
+
+/* --- the overview's common period filter ----------------------------------------------- */
+
+.period-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+
