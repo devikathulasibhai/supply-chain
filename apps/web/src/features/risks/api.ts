@@ -442,3 +442,193 @@ function isReviewEvidence(body: unknown): body is ReviewEvidence {
   }
   return value.summary === null;
 }
+
+// --- DR-07: investigate and suggest an action ---------------------------------------------------
+// POST /api/risks/orders/{id}/investigation and …/decisions
+// (spec tasks/work/OV-04/DR-07/spec.md §6.1, §6.2, §8)
+
+export type SuggestedAction = "check_payment" | "contact_seller" | "trace_parcel" | "warn_customer" | "no_action";
+
+export interface InvestigationFigure {
+  key: string;
+  label: string;
+  /** From the database, never from the AI. */
+  value: unknown;
+  /** As the server formats it: "19", "23%", "11.6", "Not available", "No past reviews". */
+  display: string;
+}
+
+export interface Suggestion {
+  suggestion_id: string;
+  action: SuggestedAction;
+  action_label: string;
+  /** AI-generated, checked on the server. */
+  reason: string;
+  figures: InvestigationFigure[];
+}
+
+export interface Investigation {
+  order_id: string;
+  data_date: string;
+  investigation_id: string;
+  status: "ready" | "no_suggestion";
+  checked: InvestigationFigure[];
+  suggestions: Suggestion[];
+}
+
+export type DecisionKind = "approved" | "edited" | "rejected";
+
+export interface SavedDecision {
+  suggestion_id: string;
+  decision: DecisionKind;
+  /** UTC, e.g. "2026-12-29T09:15:02Z". */
+  decided_at: string;
+  final_text: string;
+}
+
+/** The two failures the panel tells apart (spec §8). */
+export type InvestigationErrorKind = "not_high" | "unavailable";
+
+export class InvestigationError extends Error {
+  readonly kind: InvestigationErrorKind;
+
+  constructor(kind: InvestigationErrorKind) {
+    super(kind);
+    this.name = "InvestigationError";
+    this.kind = kind;
+  }
+}
+
+/** Every decision failure reads the same to the user (spec §8, BR89). */
+export class DecisionError extends Error {
+  readonly kind = "save_failed" as const;
+
+  constructor() {
+    super("save_failed");
+    this.name = "DecisionError";
+  }
+}
+
+/** The relative URLs for one order; the order ID is encoded as one path segment. */
+export function investigationUrl(orderId: string): string {
+  return `/api/risks/orders/${encodeURIComponent(orderId)}/investigation`;
+}
+
+export function decisionsUrl(orderId: string): string {
+  return `/api/risks/orders/${encodeURIComponent(orderId)}/decisions`;
+}
+
+/**
+ * Start an investigation of one order. A 422 ORDER_NOT_HIGH rejects with "not_high"; every other
+ * failure (503, network, unreadable JSON, a wrong-shape body) with "unavailable". An abort is
+ * rethrown unchanged so that callers can ignore it.
+ */
+export async function startInvestigation(orderId: string, signal?: AbortSignal): Promise<Investigation> {
+  try {
+    const response = await fetch(investigationUrl(orderId), { method: "POST", signal });
+    if (response.status === 422 && (await errorCode(response)) === "ORDER_NOT_HIGH") {
+      throw new InvestigationError("not_high");
+    }
+    if (!response.ok) throw new InvestigationError("unavailable");
+    const body: unknown = await response.json();
+    if (!isInvestigation(body)) throw new InvestigationError("unavailable");
+    return body;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    if (error instanceof InvestigationError) throw error;
+    throw new InvestigationError("unavailable");
+  }
+}
+
+/**
+ * Save a person's decision on one suggestion. `finalText` is sent for "edited" only. Every
+ * failure rejects with DecisionError; an abort is rethrown unchanged.
+ */
+export async function saveDecision(
+  orderId: string,
+  suggestionId: string,
+  decision: DecisionKind,
+  finalText?: string,
+  signal?: AbortSignal,
+): Promise<SavedDecision> {
+  try {
+    const response = await fetch(decisionsUrl(orderId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        suggestion_id: suggestionId,
+        decision,
+        final_text: decision === "edited" ? (finalText ?? "") : null,
+      }),
+      signal,
+    });
+    if (!response.ok) throw new DecisionError();
+    const body: unknown = await response.json();
+    if (!isSavedDecision(body)) throw new DecisionError();
+    return body;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new DecisionError();
+  }
+}
+
+const ACTIONS: readonly string[] = ["check_payment", "contact_seller", "trace_parcel", "warn_customer", "no_action"];
+const DECISION_KINDS: readonly string[] = ["approved", "edited", "rejected"];
+
+function isFigure(value: unknown): value is InvestigationFigure {
+  if (typeof value !== "object" || value === null) return false;
+  const figure = value as Partial<InvestigationFigure>;
+  return typeof figure.key === "string" && typeof figure.label === "string" && typeof figure.display === "string";
+}
+
+function isSuggestion(value: unknown): value is Suggestion {
+  if (typeof value !== "object" || value === null) return false;
+  const suggestion = value as Partial<Suggestion>;
+  return (
+    typeof suggestion.suggestion_id === "string" &&
+    typeof suggestion.action === "string" &&
+    ACTIONS.includes(suggestion.action) &&
+    typeof suggestion.action_label === "string" &&
+    typeof suggestion.reason === "string" &&
+    Array.isArray(suggestion.figures) &&
+    suggestion.figures.every(isFigure)
+  );
+}
+
+function isInvestigation(body: unknown): body is Investigation {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Partial<Investigation>;
+  if (
+    typeof value.order_id !== "string" ||
+    typeof value.data_date !== "string" ||
+    typeof value.investigation_id !== "string" ||
+    !Array.isArray(value.checked) ||
+    !value.checked.every(isFigure) ||
+    !Array.isArray(value.suggestions) ||
+    !value.suggestions.every(isSuggestion)
+  ) {
+    return false;
+  }
+  if (value.status === "ready") return value.suggestions.length >= 1 && value.suggestions.length <= 3;
+  return value.status === "no_suggestion" && value.suggestions.length === 0;
+}
+
+function isSavedDecision(body: unknown): body is SavedDecision {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Partial<SavedDecision>;
+  return (
+    typeof value.suggestion_id === "string" &&
+    typeof value.decision === "string" &&
+    DECISION_KINDS.includes(value.decision) &&
+    typeof value.decided_at === "string" &&
+    typeof value.final_text === "string"
+  );
+}
+
+/** "29 December 2026, 14:15": en-GB long date and 24-hour time, in the browser's time zone. */
+export function formatDecidedAt(decidedAt: string): string {
+  const when = new Date(decidedAt);
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(when);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(when);
+  return `${day}, ${time}`;
+}

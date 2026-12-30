@@ -796,3 +796,88 @@ a:hover {
 .review-evidence__limit {
   margin: 0;
 }
+
+/* DR-07: investigate and suggest an action (spec tasks/work/OV-04/DR-07/spec.md §6.2) */
+
+.investigation {
+  margin-top: var(--space-3);
+}
+
+.investigation > p,
+.investigation__result {
+  margin-top: var(--space-2);
+}
+
+.investigation__result {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.investigation__heading,
+.investigation__checked-heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-base);
+}
+
+.investigation__checked-heading {
+  margin-top: var(--space-3);
+}
+
+.investigation__ai {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+}
+
+.investigation__limit,
+.investigation__based-on,
+.investigation__waiting {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.investigation__limit {
+  margin: 0 0 var(--space-2);
+}
+
+.investigation__suggestions,
+.investigation__figures {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.investigation__suggestion + .investigation__suggestion {
+  margin-top: var(--space-3);
+}
+
+.investigation__suggestion p {
+  margin: 0 0 var(--space-1);
+}
+
+.investigation__action {
+  font-weight: 600;
+}
+
+.investigation__edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 40rem;
+}
+
+.investigation__edit textarea {
+  min-height: 4rem;
+  font: inherit;
+}
+
+.investigation__buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}

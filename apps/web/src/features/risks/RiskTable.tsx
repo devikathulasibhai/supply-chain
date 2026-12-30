@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { RiskReasonList, RiskReasons } from "./RiskReasons.tsx";
 import ReviewEvidence from "./ReviewEvidence.tsx";
+import InvestigationPanel from "./InvestigationPanel.tsx";
 import {
   RULE_NAMES,
   formatDaysLeft,
@@ -106,6 +107,7 @@ export default function RiskTable({ orders }: RiskTableProps) {
                     <td colSpan={8} id={reasonsId}>
                       <RiskReasonList order={order} />
                       <ReviewEvidence orderId={order.order_id} />
+                      {order.level === "High" && <InvestigationPanel orderId={order.order_id} />}
                     </td>
                   </tr>
                 )}

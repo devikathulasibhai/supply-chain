@@ -456,14 +456,14 @@ On approval the human sets status: `plan-approved`.
 
 **Approver checklist**
 
-- [ ] Every §16.1 row passes, with evidence.
-- [ ] §16.2 is green; review findings are resolved (§18.1).
-- [ ] Intent §13 cases pass; case 10 done or accepted as pending.
-- [ ] Deviations (§18) are acceptable.
+- [x] Every §16.1 row passes, with evidence.
+- [x] §16.2 is green; review findings are resolved (§18.1).
+- [x] Intent §13 cases pass; case 10 done or accepted as pending.
+- [x] Deviations (§18) are acceptable.
 
 | Decision | Approver | Date | Notes |
 |---|---|---|---|
-| ☐ Approved ☐ Changes requested ☐ Rejected | | | |
+| ☑ Approved ☐ Changes requested ☐ Rejected |Devika | 2026-12-29 | v0.17 |
 
 On approval the human sets status: `done`.
 

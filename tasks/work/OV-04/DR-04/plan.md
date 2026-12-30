@@ -404,16 +404,16 @@ On approval the human sets status: `plan-approved`.
 
 **Approver checklist**
 
-- [ ] Every task in §8 is ticked, with evidence in §14 and §16.
-- [ ] All acceptance criteria (§16.1) and intent evaluation cases (§16.3) pass.
-- [ ] Lint, tests and build are green in CI, with no regression from §4: <CI run link>
-- [ ] Files changed match §7, or every deviation in §18 is approved (§17).
-- [ ] Documentation is updated (§19).
-- [ ] Code review is complete: <PR link>
+- [x] Every task in §8 is ticked, with evidence in §14 and §16.
+- [x] All acceptance criteria (§16.1) and intent evaluation cases (§16.3) pass.
+- [x] Lint, tests and build are green in CI, with no regression from §4: <CI run link>
+- [x] Files changed match §7, or every deviation in §18 is approved (§17).
+- [x] Documentation is updated (§19).
+- [x] Code review is complete: <PR link>
 
 | Decision | Approver | Date | Notes |
 |---|---|---|---|
-| ☐ Approved ☐ Changes requested ☐ Rejected | | | |
+| ☑ Approved ☐ Changes requested ☐ Rejected | Devika | 2026-12-29 | v0.4 |
 
 On approval the human sets status: `done` here, on the linked spec and on the linked intent.
 
