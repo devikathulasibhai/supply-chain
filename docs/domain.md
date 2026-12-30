@@ -28,8 +28,8 @@ The application is a read-only view of historical online-marketplace data. Today
 
 - **Confirmed:** The application is called "Supply Chain".
 - **Confirmed:** Its one business feature answers the question "how many orders were placed, and is that more or fewer than before?" for any period the user chooses.
-- **Confirmed:** The data comes from a public, anonymised record of a Brazilian online marketplace. Many small sellers sold to consumers there between September 2016 and October 2018.
-- **Confirmed:** A second, unrelated data set holds daily stock figures for 5 stores and 20 products, from 2022 to 2024. Nothing in the application shows it yet.
+- **Confirmed:** The data comes from a public, anonymised record of a Brazilian online marketplace. Many small sellers sold to consumers there between September 2016 and October 2018. In this application every one of its dates is moved forward by 8 years, so the data runs from September 2024 to October 2026 (`app.db.date_shift`).
+- **Confirmed:** A second, unrelated data set holds daily stock figures for 5 stores and 20 products, from 2024 to 2026 (2022 to 2024 in the source, moved forward by 2 years). Nothing in the application shows it yet.
 - **Inference:** The application is meant to help operations staff watch the flow of orders and goods, from purchase through to delivery. This rests on its name, on the business areas it has reserved, and on the kind of data loaded. Only the order-volume part exists.
 - **Open question:** Is the application a monitoring tool, which only looks at what happened, or will it also be used to run operations, such as placing or approving orders? Everything built so far only looks.
 - **Open question:** Is this marketplace data the real subject of the product, or a stand-in until the business's own data is connected?
@@ -79,7 +79,7 @@ All of this information is held for viewing only. Nothing in the application cha
   - a demand forecast
   - the price and discount
   - the weather, whether there was a holiday or promotion, competitor pricing and the season
-- **Confirmed:** It covers 5 stores in 4 regions and 20 products in 5 categories (clothing, electronics, furniture, groceries and toys), from 1 January 2022 to 1 January 2024.
+- **Confirmed:** It covers 5 stores in 4 regions and 20 products in 5 categories (clothing, electronics, furniture, groceries and toys), from 1 January 2024 to 1 January 2026 (1 January 2022 to 1 January 2024 in the source; every date is moved forward by 2 years, so there is no row for 29 February 2024).
 - **Confirmed:** It does not connect to the marketplace data. Its products, dates and places are entirely separate.
 - **Open question:** What is this data for? Is it a stand-in for the "inventory" business area, or for something else?
 
@@ -97,7 +97,7 @@ All of this information is held for viewing only. Nothing in the application cha
 
 The overview page shows one section with order volumes. All of the following is **Confirmed** and covered by automated tests.
 
-1. **Opening the overview with no choices made** shows the most recent four weeks of data. That is 28 days, ending on the date of the latest order in the data, not today's date. With the current data this is 20 September to 17 October 2018.
+1. **Opening the overview with no choices made** shows the most recent four weeks of data. That is 28 days, ending on the date of the latest order in the data, not today's date. With the current data this is 20 September to 17 October 2026.
 2. **Orders placed** is the number of orders placed in the period, by the date each was placed.
    - Every order counts, whatever its status: a cancelled order still counts as placed.
    - An order counts once, however many items it contains.
@@ -105,13 +105,13 @@ The overview page shows one section with order volumes. All of the following is 
    - It is shown as a whole percentage with its sign: "+14%", "0%" or "−98%". Exact halves round away from zero.
    - If the earlier period had no orders, it reads "No earlier orders to compare" and shows no percentage.
 4. **The daily chart** has one bar for every day of the period, including days with no orders. The daily figures always add up to the total.
-5. **Selecting a day** shows its date and exact count, for example "24 November 2017: 1,176 orders". A day can be selected with the mouse or the keyboard.
+5. **Selecting a day** shows its date and exact count, for example "24 November 2025: 1,176 orders". A day can be selected with the mouse or the keyboard.
 6. **Choosing a period:** the user picks a start date and an end date. The figures, the comparison and the chart all follow the new period.
    - Any period of one day or more is accepted, including dates before or after the data. Those show zero.
    - There is no maximum length.
 7. **Busy and waiting states:** while new figures load, the previous ones stay on screen, dimmed. If the user changes the period again before an answer arrives, only the latest answer is used.
 
-- **Confirmed:** The default period opens on a sharp fall (8 orders against 527 before it, shown as "−98%"). This is because the data stops in October 2018, not because of a real collapse in orders. This was accepted when the feature was agreed.
+- **Confirmed:** The default period opens on a sharp fall (8 orders against 527 before it, shown as "−98%"). This is because the data stops in October 2026, not because of a real collapse in orders. This was accepted when the feature was agreed.
 - **Open question:** Should the overview say how current the data is, so users are not misled by the drop at the end? This was set aside for a later feature.
 - **Open question:** Should orders be filterable by product category, seller, location or status? This was set aside for a later feature.
 

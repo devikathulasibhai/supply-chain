@@ -33,12 +33,12 @@ HEAVY = [("p1", "cat", 500), ("p2", "semcat", 500), ("p3", None, 500), ("ph", "c
 
 def pairs():
     """t1 High with the seller, t2 High with the carrier, m1 Medium, l1 Low, calm not at risk."""
-    medium = (order("m1", promised="2018-07-02 00:00:00", carrier="2018-06-29 10:00:00", state="RJ"),
-              [item("m1", limit="2018-07-05 00:00:00")])
-    low = (order("l1", promised="2018-08-30 00:00:00", state="RJ"),
-           [item("l1", limit="2018-07-10 00:00:00", product="ph")])
-    calm = (order("calm", promised="2018-08-30 00:00:00", state="RJ"),
-            [item("calm", limit="2018-07-10 00:00:00")])
+    medium = (order("m1", promised="2026-07-02 00:00:00", carrier="2026-06-29 10:00:00", state="RJ"),
+              [item("m1", limit="2026-07-05 00:00:00")])
+    low = (order("l1", promised="2026-08-30 00:00:00", state="RJ"),
+           [item("l1", limit="2026-07-10 00:00:00", product="ph")])
+    calm = (order("calm", promised="2026-08-30 00:00:00", state="RJ"),
+            [item("calm", limit="2026-07-10 00:00:00")])
     return [rk2_order("t1"), carrier_order(), medium, low, calm, *quick_route()]
 
 
@@ -77,7 +77,7 @@ def test_ac82_a_high_order_answers_200_with_the_investigation_shape(api):
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"order_id", "data_date", "investigation_id", "status", "checked", "suggestions"}
-    assert body["order_id"] == "t1" and body["data_date"] == "2018-06-30" and body["status"] == "ready"
+    assert body["order_id"] == "t1" and body["data_date"] == "2026-06-30" and body["status"] == "ready"
     assert all(set(f) == {"key", "label", "value", "display"} for f in body["checked"])
     [suggestion] = body["suggestions"]
     assert set(suggestion) == {"suggestion_id", "action", "action_label", "reason", "figures"}

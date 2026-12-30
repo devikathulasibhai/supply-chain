@@ -129,7 +129,7 @@ def test_unusual_days_largest_gap_first_with_a_long_date(make_db, open_db):
     figures = {f.key: f for f in agent.unusual_figures(service.daily_units_to(db), D)}
     assert figures["unusual.count"].value == 2
     assert figures["unusual.1.date"].value == (D - timedelta(days=20)).isoformat()
-    assert figures["unusual.1.date"].display == "10 June 2018"
+    assert figures["unusual.1.date"].display == "10 June 2026"
     assert figures["unusual.1.units"].value == 70
     assert figures["unusual.1.usual"].display == "10"
 
@@ -383,8 +383,8 @@ def test_each_call_waits_at_most_half_the_time_left(db):
     (("test_method", '{"method": "seasonal_naive"}'), "This input is not allowed."),
     (("get_change_breakdown", '{"by": "seller"}'), "This input is not allowed."),
     (("get_change_breakdown", "{}"), "This input is not allowed."),
-    (("get_unusual_days", '{"day": "2018-06-01"}'), "This input is not allowed."),
-    (("test_method", '{"method": "recent_trend", "as_of": "2018-07-28"}'), "This input is not allowed."),
+    (("get_unusual_days", '{"day": "2026-06-01"}'), "This input is not allowed."),
+    (("test_method", '{"method": "recent_trend", "as_of": "2026-07-28"}'), "This input is not allowed."),
     (("test_method", "not json"), "This input is not allowed."),
 ])
 def test_ac131_a_lookup_not_allowed_is_not_run_and_counts(db, call, error, caplog):

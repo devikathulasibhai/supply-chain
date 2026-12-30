@@ -28,7 +28,8 @@ from app.modules.risks.schemas import (
 )
 
 # Intent BR21, §14 OQ-01 and OQ-20: one fixed data date. No request can change it.
-DATA_DATE = date(2018, 6, 30)
+# 30 June 2018 in the Kaggle source, moved with the data by app.db.date_shift (+8 years).
+DATA_DATE = date(2026, 6, 30)
 CANCELLED_STATUSES = ("canceled", "unavailable")  # OV-02 BR8 (v0.5)
 PAGE_SIZE = 50  # spec §6.1, §13 OQ-04
 

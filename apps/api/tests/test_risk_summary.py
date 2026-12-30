@@ -27,30 +27,30 @@ def mixed_orders():
     """Five at-risk orders: High 2, Medium 2, Low 1; RK2 ×2, RK4 ×2, RK5 ×1, RK8 ×1."""
     return [
         rk2_order("h1"),  # RK2 → High
-        (order("h2", promised="2018-07-02 00:00:00"), [item("h2", limit="2018-06-29 00:00:00")]),  # RK2 + RK4 → High
-        (order("m1", promised="2018-07-02 00:00:00"), [item("m1")]),  # RK4 → Medium
-        (order("m2", purchased="2018-06-25 10:00:00", approved=None), [item("m2")]),  # RK5 → Medium
+        (order("h2", promised="2026-07-02 00:00:00"), [item("h2", limit="2026-06-29 00:00:00")]),  # RK2 + RK4 → High
+        (order("m1", promised="2026-07-02 00:00:00"), [item("m1")]),  # RK4 → Medium
+        (order("m2", purchased="2026-06-25 10:00:00", approved=None), [item("m2")]),  # RK5 → Medium
         (order("l1"), [item("l1", product="p4")]),  # RK8 (heavy item) → Low
         (order("quiet"), [item("quiet")]),  # eligible, no rule matched: not at risk
     ]
 
 
 def overdue_orders():
-    """Orders on either side of the overdue and no-outcome limits on D (2018-06-30)."""
-    placed = "2018-05-01 10:00:00"
+    """Orders on either side of the overdue and no-outcome limits on D (2026-06-30)."""
+    placed = "2026-05-01 10:00:00"
     return [
-        (order("od-1", purchased=placed, promised="2018-06-29 00:00:00"), [item("od-1")]),  # 1 day past
-        (order("od-45", purchased=placed, promised="2018-05-16 00:00:00"), [item("od-45")]),  # 45 days past
-        (order("no-46", purchased=placed, promised="2018-05-15 00:00:00"), [item("no-46")]),  # 46 days past
-        (order("late-after-d", purchased=placed, status="delivered", delivered="2018-07-03 10:00:00",
-               promised="2018-06-20 00:00:00"), [item("late-after-d")]),  # delivered after D: still open on D
-        (order("due-on-d", purchased=placed, promised="2018-06-30 00:00:00"), [item("due-on-d")]),  # 0 days past
-        (order("delivered", purchased=placed, status="delivered", delivered="2018-06-25 10:00:00",
-               promised="2018-06-20 00:00:00"), [item("delivered")]),
-        (order("cancelled", purchased=placed, status="canceled", promised="2018-06-20 00:00:00"), [item("cancelled")]),
-        (order("unavailable", purchased=placed, status="unavailable", promised="2018-06-20 00:00:00"),
+        (order("od-1", purchased=placed, promised="2026-06-29 00:00:00"), [item("od-1")]),  # 1 day past
+        (order("od-45", purchased=placed, promised="2026-05-16 00:00:00"), [item("od-45")]),  # 45 days past
+        (order("no-46", purchased=placed, promised="2026-05-15 00:00:00"), [item("no-46")]),  # 46 days past
+        (order("late-after-d", purchased=placed, status="delivered", delivered="2026-07-03 10:00:00",
+               promised="2026-06-20 00:00:00"), [item("late-after-d")]),  # delivered after D: still open on D
+        (order("due-on-d", purchased=placed, promised="2026-06-30 00:00:00"), [item("due-on-d")]),  # 0 days past
+        (order("delivered", purchased=placed, status="delivered", delivered="2026-06-25 10:00:00",
+               promised="2026-06-20 00:00:00"), [item("delivered")]),
+        (order("cancelled", purchased=placed, status="canceled", promised="2026-06-20 00:00:00"), [item("cancelled")]),
+        (order("unavailable", purchased=placed, status="unavailable", promised="2026-06-20 00:00:00"),
          [item("unavailable")]),
-        (order("after-d", purchased="2018-07-01 10:00:00", promised="2018-06-29 00:00:00"), [item("after-d")]),
+        (order("after-d", purchased="2026-07-01 10:00:00", promised="2026-06-29 00:00:00"), [item("after-d")]),
     ]
 
 
@@ -74,7 +74,7 @@ def test_ac61_nine_risks_with_name_severity_and_count_by_count_then_rule_number(
 
 
 def test_ac62_an_order_with_two_risks_counts_once_in_the_total_and_once_under_each(make_db, open_db):
-    pair = (order("two", promised="2018-07-02 00:00:00"), [item("two", limit="2018-06-29 00:00:00")])
+    pair = (order("two", promised="2026-07-02 00:00:00"), [item("two", limit="2026-06-29 00:00:00")])
 
     result = summary(make_db, open_db, [pair])
 
@@ -156,7 +156,7 @@ def test_ac68_summary_total_levels_and_risks_equal_the_lists_counts_for_that_fil
     listed = http.get("/api/risks/orders").json()
 
     assert body["at_risk_orders"] == listed["at_risk_orders"] == 6  # mixed five + due-on-d (RK4)
-    assert body["data_date"] == listed["data_date"] == "2018-06-30"
+    assert body["data_date"] == listed["data_date"] == "2026-06-30"
     for entry in body["levels"]:
         matching = http.get("/api/risks/orders", params={"level": entry["level"]}).json()["matching_orders"]
         assert entry["orders"] == matching, entry
@@ -217,10 +217,10 @@ def test_br21_query_parameters_such_as_as_of_do_not_change_d(client):
     http = client(mixed_orders() + overdue_orders())
 
     plain = http.get("/api/risks/summary").json()
-    with_date = http.get("/api/risks/summary", params={"as_of": "2018-10-17"}).json()
+    with_date = http.get("/api/risks/summary", params={"as_of": "2026-10-17"}).json()
 
     assert with_date == plain
-    assert with_date["data_date"] == "2018-06-30"
+    assert with_date["data_date"] == "2026-06-30"
 
 
 def test_s9_the_summary_returns_only_the_spec_fields_with_no_order_seller_or_customer_id(client):

@@ -20,7 +20,7 @@ from app.modules.outlook import service
 from tests.test_investigation_agent import Script, completion, tools
 
 TABLE_DEFS = {table.name: table for table in TABLES}
-D = date(2018, 6, 30)
+D = date(2026, 6, 30)
 TABLE_NAMES = (
     "olist_orders",
     "olist_order_items",
@@ -166,17 +166,17 @@ def test_BR111_series_ends_on_D(make_db, open_db):
     data = Data()
     data.sale(D, stamp=f"{D.isoformat()} 23:59:59")
     data.sale(D + timedelta(days=1), stamp=f"{(D + timedelta(days=1)).isoformat()} 00:00:00")
-    data.sale(date(2018, 10, 17))
+    data.sale(date(2026, 10, 17))
     series = service.daily_units_to(open_db(make_db(data)), D)
     assert series == {D: 1}
 
 
 def test_series_starts_on_the_first_order_day(make_db, open_db):
     data = Data()
-    data.sale(date(2016, 9, 4))
+    data.sale(date(2024, 9, 4))
     data.sale(D)
     series = service.daily_units_to(open_db(make_db(data)), D)
-    assert series == {date(2016, 9, 4): 1, D: 1}
+    assert series == {date(2024, 9, 4): 1, D: 1}
 
 
 def test_series_is_empty_with_no_orders_or_only_later_orders(make_db, open_db):
@@ -195,8 +195,8 @@ def test_BR128_missing_table_is_unavailable(make_db, open_db, skip):
 
 # Stored text that the date bounds select but that is not an ISO date: inside the range
 # (an impossible day), or sorting first (read as the first order day). Text such as
-# "30/06/2018" sorts after "2018-07-01" and is never selected.
-BAD_STAMPS = ["2018-06-31 10:00:00", "1/1/2017 10:00"]
+# "30/06/2026" sorts after "2026-07-01" and is never selected.
+BAD_STAMPS = ["2026-06-31 10:00:00", "1/1/2025 10:00"]
 
 
 @pytest.mark.parametrize("stamp", BAD_STAMPS)
@@ -290,8 +290,8 @@ def test_AC115_GET_gives_the_standard_estimate_for_D_plus_1_to_D_plus_28(client)
     response = get_outlook(client, steady(200, 2))
     assert response.status_code == 200
     body = response.json()
-    assert body["data_date"] == "2018-06-30"
-    assert body["period"] == {"start": "2018-07-01", "end": "2018-07-28"}
+    assert body["data_date"] == "2026-06-30"
+    assert body["period"] == {"start": "2026-07-01", "end": "2026-07-28"}
     assert body["enough_sales"] is True
     estimate = body["estimate"]
     assert estimate["method"] == "recent_average"
@@ -305,8 +305,8 @@ def test_AC115_GET_gives_the_standard_estimate_for_D_plus_1_to_D_plus_28(client)
     ]
     assert sum(e["units"] for e in body["expected"]) == estimate["total"]
     assert len(body["recorded"]) == 56
-    assert body["recorded"][0]["date"] == "2018-05-06"
-    assert body["recorded"][-1]["date"] == "2018-06-30"
+    assert body["recorded"][0]["date"] == "2026-05-06"
+    assert body["recorded"][-1]["date"] == "2026-06-30"
 
 
 def test_AC115_estimate_matches_the_forecast_module(client, make_db, open_db):
@@ -337,7 +337,7 @@ def test_recorded_days_include_zero_days(client):
     body = get_outlook(client, data).json()
     assert len(body["recorded"]) == 56
     assert sum(d["units"] for d in body["recorded"]) == 25
-    assert body["recorded"][0] == {"date": "2018-05-06", "units": 0}
+    assert body["recorded"][0] == {"date": "2026-05-06", "units": 0}
 
 
 @pytest.mark.parametrize(("units", "enough"), [(19, False), (20, True)])
@@ -369,7 +369,7 @@ def test_AC121_sales_after_D_change_no_figure(client):
     before = get_outlook(client, steady(200, 2)).json()
     later = steady(200, 2)
     later.sale(D + timedelta(days=1), units=40)
-    later.sale(date(2018, 10, 17), units=40)
+    later.sale(date(2026, 10, 17), units=40)
     later.daily(D + timedelta(days=2), 60, 9)
     assert get_outlook(client, later).json() == before
 
@@ -562,6 +562,6 @@ def test_AC128_POST_writes_nothing(client, make_db, fake_ai, monkeypatch):
 
 def test_POST_takes_no_input(client, fake_ai):
     fake_ai(Script(method_tested(), agent_answer()))
-    response = client(steady(200, 2)).post(AGENT_URL, json={"as_of": "2018-10-01", "method": "x"})
+    response = client(steady(200, 2)).post(AGENT_URL, json={"as_of": "2026-10-01", "method": "x"})
     assert response.status_code == 200
     assert response.json()["estimate"]["method"] == "recent_average"

@@ -17,11 +17,11 @@ NEEDED = (
     "olist_orders", "olist_order_items", "olist_customers", "olist_sellers",
     "olist_products", "olist_product_category_name_translation",
 )
-D = service.DATA_DATE  # 2018-06-30
+D = service.DATA_DATE  # 2026-06-30
 
 
-def order(order_id, purchased="2018-06-28 10:00:00", status="shipped", approved="same",
-          carrier=None, delivered=None, promised="2018-07-20 00:00:00", state="BA"):
+def order(order_id, purchased="2026-06-28 10:00:00", status="shipped", approved="same",
+          carrier=None, delivered=None, promised="2026-07-20 00:00:00", state="BA"):
     """One order and its customer. approved="same" approves it at the purchase time."""
     return {
         "order_id": order_id, "customer_id": f"c-{order_id}", "order_status": status,
@@ -32,14 +32,14 @@ def order(order_id, purchased="2018-06-28 10:00:00", status="shipped", approved=
     }
 
 
-def item(order_id, n=1, seller="s1", limit="2018-07-05 00:00:00", price=10.0, product="p1"):
+def item(order_id, n=1, seller="s1", limit="2026-07-05 00:00:00", price=10.0, product="p1"):
     return {"order_id": order_id, "order_item_id": n, "product_id": product, "seller_id": seller,
             "shipping_limit_date": limit, "price": price, "freight_value": 1.0}
 
 
 def rk2_order(order_id, **kwargs):
     """Matches RK2 only (High, score 3): not handed over, handover deadline the day before D."""
-    return order(order_id, **kwargs), [item(order_id, limit="2018-06-29 00:00:00")]
+    return order(order_id, **kwargs), [item(order_id, limit="2026-06-29 00:00:00")]
 
 
 SELLERS = [("s1", "SP"), ("s2", "RJ"), ("s3", "SP")]
@@ -142,10 +142,10 @@ def ids(body):
 def test_ac32_delivered_cancelled_unavailable_and_overdue_orders_are_never_listed(api):
     body = api([
         rk2_order("open"),
-        rk2_order("delivered", delivered="2018-06-29 12:00:00", carrier="2018-06-28 12:00:00"),
+        rk2_order("delivered", delivered="2026-06-29 12:00:00", carrier="2026-06-28 12:00:00"),
         rk2_order("canceled", status="canceled"),
         rk2_order("unavailable", status="unavailable"),
-        rk2_order("overdue", promised="2018-06-29 00:00:00"),
+        rk2_order("overdue", promised="2026-06-29 00:00:00"),
     ]).json()
 
     assert ids(body) == ["open"]
@@ -153,8 +153,8 @@ def test_ac32_delivered_cancelled_unavailable_and_overdue_orders_are_never_liste
 
 
 def test_ac41_promised_on_d_is_eligible_with_zero_days_left_delivered_on_d_is_not(api):
-    near = order("promised-on-d", promised="2018-06-30 00:00:00"), [item("promised-on-d")]
-    delivered = rk2_order("delivered-on-d", delivered="2018-06-30 18:00:00")
+    near = order("promised-on-d", promised="2026-06-30 00:00:00"), [item("promised-on-d")]
+    delivered = rk2_order("delivered-on-d", delivered="2026-06-30 18:00:00")
 
     body = api([near, delivered]).json()
 
@@ -166,8 +166,8 @@ def test_ac41_promised_on_d_is_eligible_with_zero_days_left_delivered_on_d_is_no
 
 def test_ac35_events_after_d_change_no_eligibility(api):
     body = api([
-        rk2_order("delivered-later", delivered="2018-07-02 12:00:00", carrier="2018-07-01 09:00:00"),
-        rk2_order("bought-after-d", purchased="2018-07-01 09:00:00"),
+        rk2_order("delivered-later", delivered="2026-07-02 12:00:00", carrier="2026-07-01 09:00:00"),
+        rk2_order("bought-after-d", purchased="2026-07-01 09:00:00"),
     ]).json()
 
     assert ids(body) == ["delivered-later"]
@@ -177,17 +177,17 @@ def test_ac35_events_after_d_change_no_eligibility(api):
 
 def test_ac44_main_seller_by_items_then_value_then_id(api):
     by_count = order("by-count"), [
-        item("by-count", 1, "s2", "2018-06-29 00:00:00", 1.0),
-        item("by-count", 2, "s2", "2018-06-29 00:00:00", 1.0),
-        item("by-count", 3, "s1", "2018-06-29 00:00:00", 99.0),
+        item("by-count", 1, "s2", "2026-06-29 00:00:00", 1.0),
+        item("by-count", 2, "s2", "2026-06-29 00:00:00", 1.0),
+        item("by-count", 3, "s1", "2026-06-29 00:00:00", 99.0),
     ]
     by_value = order("by-value"), [
-        item("by-value", 1, "s1", "2018-06-29 00:00:00", 5.0),
-        item("by-value", 2, "s2", "2018-06-29 00:00:00", 9.0),
+        item("by-value", 1, "s1", "2026-06-29 00:00:00", 5.0),
+        item("by-value", 2, "s2", "2026-06-29 00:00:00", 9.0),
     ]
     by_id = order("by-id"), [
-        item("by-id", 1, "s3", "2018-06-29 00:00:00", 5.0),
-        item("by-id", 2, "s1", "2018-06-29 00:00:00", 5.0),
+        item("by-id", 1, "s3", "2026-06-29 00:00:00", 5.0),
+        item("by-id", 2, "s1", "2026-06-29 00:00:00", 5.0),
     ]
 
     orders = {o["order_id"]: o for o in api([by_count, by_value, by_id]).json()["orders"]}
@@ -201,31 +201,31 @@ def test_ac44_main_seller_by_items_then_value_then_id(api):
 # --- history (T4) ------------------------------------------------------------------------
 
 
-def past_route_deliveries(prefix, n, delivered, promised="2018-06-10 00:00:00"):
+def past_route_deliveries(prefix, n, delivered, promised="2026-06-10 00:00:00"):
     """`n` past orders on route SP → BA, handed over on 1 June."""
     return [
-        (order(f"{prefix}{k}", purchased="2018-05-30 10:00:00", status="delivered",
-               carrier="2018-06-01 10:00:00", delivered=delivered, promised=promised),
-         [item(f"{prefix}{k}", limit="2018-06-01 00:00:00")])
+        (order(f"{prefix}{k}", purchased="2026-05-30 10:00:00", status="delivered",
+               carrier="2026-06-01 10:00:00", delivered=delivered, promised=promised),
+         [item(f"{prefix}{k}", limit="2026-06-01 00:00:00")])
         for k in range(n)
     ]
 
 
 def test_ac35_deliveries_handovers_and_approvals_after_d_change_nothing(make_db, open_db):
     """The same orders, with and without facts recorded after D: identical results."""
-    history = past_route_deliveries("h", 30, delivered="2018-06-05 10:00:00")  # on time, 4 days
+    history = past_route_deliveries("h", 30, delivered="2026-06-05 10:00:00")  # on time, 4 days
     current = [
         rk2_order("watch"),
-        (order("approved-late", purchased="2018-06-25 10:00:00", approved="2018-07-03 10:00:00"),
+        (order("approved-late", purchased="2026-06-25 10:00:00", approved="2026-07-03 10:00:00"),
          [item("approved-late")]),
     ]
     later = [
         # Bought before D, promised before D (overdue on D), delivered late after D on the same route.
-        (order(f"late{k}", purchased="2018-05-30 10:00:00", status="delivered", carrier="2018-07-01 10:00:00",
-               delivered="2018-07-20 10:00:00", promised="2018-06-20 00:00:00"),
-         [item(f"late{k}", limit="2018-06-01 00:00:00")])
+        (order(f"late{k}", purchased="2026-05-30 10:00:00", status="delivered", carrier="2026-07-01 10:00:00",
+               delivered="2026-07-20 10:00:00", promised="2026-06-20 00:00:00"),
+         [item(f"late{k}", limit="2026-06-01 00:00:00")])
         for k in range(40)
-    ] + [rk2_order("bought-after", purchased="2018-07-02 10:00:00")]
+    ] + [rk2_order("bought-after", purchased="2026-07-02 10:00:00")]
 
     without = service.compute_scoring(open_db(make_db(history + current, name="a.db")), D)
     with_later = service.compute_scoring(open_db(make_db(history + current + later, name="b.db")), D)
@@ -235,8 +235,8 @@ def test_ac35_deliveries_handovers_and_approvals_after_d_change_nothing(make_db,
 
 
 def test_ac35_history_is_bounded_by_d(make_db, open_db):
-    history = past_route_deliveries("h", 30, delivered="2018-06-05 10:00:00")
-    after = past_route_deliveries("x", 30, delivered="2018-07-05 10:00:00", promised="2018-06-20 00:00:00")
+    history = past_route_deliveries("h", 30, delivered="2026-06-05 10:00:00")
+    after = past_route_deliveries("x", 30, delivered="2026-07-05 10:00:00", promised="2026-06-20 00:00:00")
     _, hist = service.load_facts(open_db(make_db(history + after)), D)
 
     stats = hist.routes[("SP", "BA")]
@@ -254,17 +254,17 @@ def test_ac31_an_at_risk_order_returns_the_fields_the_list_shows(api):
 
     o = body["orders"][0]
     assert (o["order_id"], o["level"], o["score"]) == ("o1", "High", 3)
-    assert (o["promised_date"], o["days_left"]) == ("2018-07-20", 20)
+    assert (o["promised_date"], o["days_left"]) == ("2026-07-20", 20)
     assert o["seller"] == {"seller_id": "s1", "state": "SP"}
     assert (o["other_sellers"], o["customer_state"], o["categories"]) == (0, "BA", ["Cat English"])
     assert [r["rule"] for r in o["rules"]] == [f"RK{n}" for n in range(1, 10)]
-    assert body["data_date"] == "2018-06-30"
+    assert body["data_date"] == "2026-06-30"
     assert "customer_id" not in o
 
 
 def test_ac34_one_high_and_two_medium_rules_give_high_seven(api):
-    o, items = order("o", purchased="2018-06-25 10:00:00", approved=None, promised="2018-07-02 00:00:00"), [
-        item("o", limit="2018-06-29 00:00:00")]
+    o, items = order("o", purchased="2026-06-25 10:00:00", approved=None, promised="2026-07-02 00:00:00"), [
+        item("o", limit="2026-06-29 00:00:00")]
 
     result = api([(o, items)]).json()["orders"][0]
 
@@ -285,27 +285,27 @@ def test_ac33_orders_sort_by_level_score_days_left_then_order_id(api):
     pairs = [
         rk2_order("b"),  # High 3, 20 days left
         rk2_order("a"),  # High 3, 20 days left
-        rk2_order("x", promised="2018-07-10 00:00:00"),  # High 3, 10 days left
-        (order("c", promised="2018-07-02 00:00:00"), [item("c", limit="2018-06-29 00:00:00")]),  # High 5
-        (order("m", promised="2018-07-02 00:00:00"), [item("m")]),  # Medium 2 (RK4)
+        rk2_order("x", promised="2026-07-10 00:00:00"),  # High 3, 10 days left
+        (order("c", promised="2026-07-02 00:00:00"), [item("c", limit="2026-06-29 00:00:00")]),  # High 5
+        (order("m", promised="2026-07-02 00:00:00"), [item("m")]),  # Medium 2 (RK4)
     ]
 
     assert ids(api(pairs).json()) == ["c", "x", "a", "b", "m"]
 
 
 def test_ac37_no_eligible_order_when_every_order_is_past_its_promise(make_db, open_db):
-    db = open_db(make_db([rk2_order("o1"), rk2_order("o2", promised="2018-09-01 00:00:00")]))
+    db = open_db(make_db([rk2_order("o1"), rk2_order("o2", promised="2026-09-01 00:00:00")]))
 
-    scoring = service.compute_scoring(db, date(2018, 10, 17))
+    scoring = service.compute_scoring(db, date(2026, 10, 17))
 
     assert scoring.eligible_orders == 0
     assert scoring.at_risk == ()
 
 
 def test_br21_the_data_date_cannot_be_changed_by_a_request(api):
-    body = api([rk2_order("o1")], params={"as_of": "2018-10-17", "D": "2018-10-17"}).json()
+    body = api([rk2_order("o1")], params={"as_of": "2026-10-17", "D": "2026-10-17"}).json()
 
-    assert body["data_date"] == "2018-06-30"
+    assert body["data_date"] == "2026-06-30"
     assert ids(body) == ["o1"]
 
 
@@ -313,8 +313,8 @@ def filter_fixture():
     return [
         rk2_order("high-ba", state="BA"),
         rk2_order("high-rj", state="RJ"),
-        (order("med-ba", promised="2018-07-02 00:00:00", state="BA"), [item("med-ba", seller="s2", product="p2")]),
-        (order("med-sp", promised="2018-07-02 00:00:00", state="SP"), [item("med-sp", seller="s3")]),
+        (order("med-ba", promised="2026-07-02 00:00:00", state="BA"), [item("med-ba", seller="s2", product="p2")]),
+        (order("med-sp", promised="2026-07-02 00:00:00", state="SP"), [item("med-sp", seller="s3")]),
     ]
 
 
@@ -389,7 +389,7 @@ def test_ac40_missing_table_answers_503_risk_data_unavailable(api, skip):
 
 def test_ac40_a_malformed_date_answers_503_not_500(api):
     # Review finding (T12): a value the importer would never write must not become a raw 500.
-    response = api([rk2_order("o1"), rk2_order("bad", purchased="2018-06-2x 10:00:00")])
+    response = api([rk2_order("o1"), rk2_order("bad", purchased="2026-06-2x 10:00:00")])
 
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "RISK_DATA_UNAVAILABLE"

@@ -282,7 +282,7 @@ def test_delete_names_only_the_collection_and_accepts_a_missing_one():
 
 
 def obj(n, score=1, comment="Atrasou", vector=(0.5, 0.5)):
-    return complaints.ComplaintObject(rid(n), score, date(2018, 5, n), comment, list(vector))
+    return complaints.ComplaintObject(rid(n), score, date(2026, 5, n), comment, list(vector))
 
 
 def test_write_objects_sends_exactly_the_spec_fields_in_batches():
@@ -294,7 +294,7 @@ def test_write_objects_sends_exactly_the_spec_fields_in_batches():
     first = batches[0]["objects"][0]
     assert set(first) == {"class", "id", "properties", "vector"}
     assert set(first["properties"]) == {"review_id", "score", "answered_on", "comment"}
-    assert first["properties"] == {"review_id": rid(1), "score": 1, "answered_on": "2018-05-01",
+    assert first["properties"] == {"review_id": rid(1), "score": 1, "answered_on": "2026-05-01",
                                    "comment": "Atrasou"}
     assert first["id"] == complaints.object_id(rid(1)) == complaints.object_id(rid(1))
     assert first["id"] != complaints.object_id(rid(2))
@@ -394,7 +394,7 @@ def build_reviews():
                review(rid(2), "ps2", text="Liguei no (11) 98765-4321", score=2),
                review(rid(3), "ps3", text="Falei com a Sra. Helena", score=1),
                review(rid(4), "ps3", text="Chegou antes do prazo", score=5),
-               review(rid(5), "ps1", text="Nunca chegou", answered="2018-07-02 10:00:00")]
+               review(rid(5), "ps1", text="Nunca chegou", answered="2026-07-02 10:00:00")]
     return pairs, reviews
 
 
