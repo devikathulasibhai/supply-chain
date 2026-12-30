@@ -17,7 +17,10 @@ def get_db() -> Iterator[sqlite3.Connection]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Olist database not found. Run `npm run data:import` first.",
         )
-    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    # FastAPI runs a sync dependency and its route in different worker threads, so the
+    # connection must not be tied to the thread that opened it. Each request still has its
+    # own connection, used by one thread at a time (OV-08 plan §18 #16).
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
