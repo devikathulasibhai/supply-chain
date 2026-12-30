@@ -1,6 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
 from app.db.router import router as dataset_router
+from app.modules.chat.router import router as chat_router
 from app.modules.demand.router import router as demand_router
 from app.modules.investigations.router import router as investigations_router
 from app.modules.orders.router import router as orders_router
@@ -25,4 +26,5 @@ api.include_router(risks_router)
 api.include_router(investigations_router)
 api.include_router(demand_router)
 api.include_router(outlook_router)
+api.include_router(chat_router)
 app.include_router(api)

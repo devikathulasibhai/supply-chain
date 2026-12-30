@@ -321,6 +321,27 @@ def find_category(db: sqlite3.Connection, key: str) -> CategoryRef:
     return category_ref(row[0], row[1])
 
 
+def resolve_category_key(db: sqlite3.Connection, name: str) -> str:
+    """The key of the category a person names: its stored name, its English name (spaces or
+    underscores, any case) or "uncategorised". Raises CategoryNotFound; added for the chatbot,
+    whose users name categories in English."""
+    wanted = name.strip()
+    if wanted.lower() in (UNCATEGORISED_KEY, UNCATEGORISED_NAME.lower()):
+        return UNCATEGORISED_KEY
+    row = db.execute(
+        "SELECT p.product_category_name FROM olist_products p"
+        " LEFT JOIN olist_product_category_name_translation t"
+        "   ON t.product_category_name = p.product_category_name"
+        " WHERE p.product_category_name = ?"
+        "    OR LOWER(REPLACE(t.product_category_name_english, ' ', '_')) = ?"
+        " LIMIT 1",
+        (wanted, wanted.lower().replace(" ", "_")),
+    ).fetchone()
+    if row is None or row[0] is None:
+        raise CategoryNotFound()
+    return row[0]
+
+
 def category_demand(db: sqlite3.Connection, key: str, data_date: date = DATA_DATE) -> CategoryDemand:
     """One category's demand page: always the 56 days ending on D (spec §7.3, §13 OQ-06)."""
     periods = Periods.ending_on(data_date)
