@@ -3,7 +3,7 @@ from collections.abc import Iterator
 
 from fastapi import HTTPException, status
 
-from app.core.config import database_path
+from app.core.config import database_path, decisions_db_path
 
 
 def get_db() -> Iterator[sqlite3.Connection]:
@@ -19,6 +19,36 @@ def get_db() -> Iterator[sqlite3.Connection]:
         )
     conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def get_decisions_db() -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: a read-write connection to the DR-07 decision store.
+
+    The store is a separate file (`DECISIONS_DB_PATH`), never the imported database; it is
+    created on first use and its pending migrations are applied (spec DR-07 §5, §13 OQ-02).
+    Responds 503 DECISIONS_UNAVAILABLE when it cannot be opened or migrated.
+    """
+    from app.modules.investigations.decisions import DecisionsUnavailable, migrate
+
+    unavailable = HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"code": DecisionsUnavailable.code, "message": DecisionsUnavailable.message},
+    )
+    path = decisions_db_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(path)
+    except (sqlite3.Error, OSError) as exc:
+        raise unavailable from exc
+    try:
+        migrate(conn)
+    except DecisionsUnavailable as exc:
+        conn.close()
+        raise unavailable from exc
     try:
         yield conn
     finally:

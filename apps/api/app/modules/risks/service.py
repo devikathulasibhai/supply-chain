@@ -630,6 +630,47 @@ def score_orders(db: sqlite3.Connection, as_of: date = DATA_DATE) -> Scoring:
     return cached
 
 
+# --- DR-07: one order's facts (spec tasks/work/OV-04/DR-07/spec.md §4, §7 step 2) ------------
+
+
+def _load_checked(db: sqlite3.Connection, as_of: date) -> tuple[list[OrderFacts], History]:
+    try:
+        return load_facts(db, as_of)
+    except (sqlite3.Error, ValueError, TypeError) as exc:
+        raise RiskDataUnavailable() from exc  # as compute_scoring (spec §8)
+
+
+def order_facts(
+    db: sqlite3.Connection, order_id: str, as_of: date = DATA_DATE
+) -> tuple[OrderFacts | None, History]:
+    """One eligible order's facts and the history, from the same load as `score_orders`.
+
+    Kept beside the scoring under the same cache key, so every figure built from them agrees
+    with the at-risk list. The order is None when it is not eligible on `as_of`. When the
+    scoring is not cached yet, it is computed from this same load and cached too.
+    """
+    try:
+        key = _cache_key(db, as_of)
+    except (sqlite3.Error, OSError) as exc:
+        raise RiskDataUnavailable() from exc
+    if key is None:
+        eligible, history = _load_checked(db, as_of)
+        return next((f for f in eligible if f.order_id == order_id), None), history
+    facts_key = (*key, "facts")
+    with _cache_lock:
+        cached = _cache.get(facts_key)
+        if cached is None:
+            eligible, history = _load_checked(db, as_of)  # failures raise and cache nothing
+            if key not in _cache:
+                scoring = score(eligible, history)
+                _cache.clear()  # keep only the current database state
+                _cache[key] = scoring
+            cached = ({f.order_id: f for f in eligible}, history)
+            _cache[facts_key] = cached
+    by_id, history = cached
+    return by_id.get(order_id), history
+
+
 # --- filters and paging (spec §6.1, §7 step 8) -------------------------------------------------
 
 
