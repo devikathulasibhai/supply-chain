@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
-import { estimateLabel, fetchRiskSummary, formatCount, type RiskSummary } from "./api.ts";
+import { fetchRiskSummary, formatCount, type RiskSummary } from "./api.ts";
 
 // Wording from OV-13 intent §11 and spec §13 OQ-03 (the loading line).
 const HEADING = "Orders at risk";
@@ -85,7 +85,6 @@ export default function AtRiskOrdersCard({ navigate = openPage }: AtRiskOrdersCa
             ) : (
               <p className="risk-card__none">{NONE}</p>
             )}
-            <p className="risks__estimate">{estimateLabel(summary.data_date)}</p>
           </div>
         )}
       </div>

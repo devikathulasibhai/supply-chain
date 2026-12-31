@@ -4,8 +4,6 @@ import RiskTable from "../features/risks/RiskTable.tsx";
 import {
   FILTER_KEYS,
   NO_FILTERS,
-  cancellationNote,
-  estimateLabel,
   fetchAtRiskOrders,
   formatCount,
   parseRiskQuery,
@@ -84,8 +82,6 @@ export default function AtRiskOrdersPage() {
         <p role="status">Loading at-risk orders…</p>
       ) : (
         <>
-          <p className="risks__estimate">{estimateLabel(data.data_date)}</p>
-          <p className="risks__note">{cancellationNote(data.data_date)}</p>
           {data.eligible_orders === 0 ? (
             <p className="risks__message" role="status">
               {NO_ELIGIBLE}

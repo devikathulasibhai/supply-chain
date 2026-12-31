@@ -210,105 +210,26 @@ describe("InvestigationPanel", () => {
     expect(item(1).getByText("Warn the customer")).toBeTruthy();
   });
 
-  test("AC-93, AC-94: What was checked lists every figure, with Not available and No past reviews", async () => {
+  test("the figures the agent checked are not listed; only each suggestion's own figures show", async () => {
     await investigate();
-    expect(within(screen.getByRole("list", { name: "What was checked" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Days in transit: 19",
-      "Usual days in transit on this route: 11.6",
-      "Seller's late handovers (180 days): Not available",
-      "Past reviews of this seller: No past reviews",
-    ]);
+    expect(screen.queryByText("What was checked")).toBeNull();
+    expect(screen.queryByText("Seller's late handovers (180 days): Not available")).toBeNull();
+    expect(screen.queryByText("Past reviews of this seller: No past reviews")).toBeNull();
   });
 
-  test("AC-88: an undecided suggestion reads Waiting for approval and makes no request", async () => {
+  test("a suggestion has no Waiting for approval line and no Approve, Edit or Reject, and saves nothing", async () => {
     const mock = await investigate();
-    expect(item(0).getByText("Waiting for approval")).toBeTruthy();
-    expect(item(1).getByText("Waiting for approval")).toBeTruthy();
+    expect(screen.queryByText("Waiting for approval")).toBeNull();
+    for (const name of ["Approve", "Edit", "Reject"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(mock).toHaveBeenCalledTimes(1);
-    for (const name of ["Approve", "Edit", "Reject"]) expect((item(0).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  test("AC-89: approve saves and shows Approved on {date and time} with the text; the buttons go", async () => {
-    const mock = await investigate(stubFetch(json(investigation()), json(SAVED)));
-    fireEvent.click(item(0).getByRole("button", { name: "Approve" }));
-    const saved = await screen.findByText(`Approved on ${formatDecidedAt(SAVED.decided_at)}`);
-    expect(document.activeElement).toBe(saved);
-    expect(mock.mock.calls[1]![0]).toBe("/api/risks/orders/o1/decisions");
-    expect(JSON.parse(mock.mock.calls[1]![1].body)).toEqual({ suggestion_id: "sug_1", decision: "approved", final_text: null });
-    expect(item(0).queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(item(0).queryByText("Waiting for approval")).toBeNull();
-    expect(item(1).getByText("Waiting for approval")).toBeTruthy();
-  });
-
-  test("AC-89: reject shows Rejected on {date and time}", async () => {
-    await investigate(stubFetch(json(investigation()), json({ ...SAVED, decision: "rejected" })));
-    fireEvent.click(item(0).getByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(`Rejected on ${formatDecidedAt(SAVED.decided_at)}`)).toBeTruthy();
-  });
-
-  test("AC-89: edit opens a labelled box with the reason; Save sends the text and shows Edited and approved on", async () => {
-    const mock = await investigate(stubFetch(json(investigation()), json({ ...SAVED, decision: "edited", final_text: "Ask the carrier today." })));
-    fireEvent.click(item(0).getByRole("button", { name: "Edit" }));
-    const box = item(0).getByLabelText("Text of the suggestion");
-    expect((box as HTMLTextAreaElement).maxLength).toBe(500); // the server's limit (spec §6.1)
-    expect((box as HTMLTextAreaElement).value).toBe("The parcel has been in transit much longer than usual on this route.");
-    fireEvent.change(box, { target: { value: "Ask the carrier today." } });
-    fireEvent.click(item(0).getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(`Edited and approved on ${formatDecidedAt(SAVED.decided_at)}`)).toBeTruthy();
-    expect(item(0).getByText("Ask the carrier today.")).toBeTruthy();
-    expect(JSON.parse(mock.mock.calls[1]![1].body)).toEqual({ suggestion_id: "sug_1", decision: "edited", final_text: "Ask the carrier today." });
-  });
-
-  test("an empty edit shows Enter the text of the suggestion. and sends nothing; Cancel goes back", async () => {
-    const mock = await investigate();
-    fireEvent.click(item(0).getByRole("button", { name: "Edit" }));
-    fireEvent.change(item(0).getByLabelText("Text of the suggestion"), { target: { value: "   " } });
-    fireEvent.click(item(0).getByRole("button", { name: "Save" }));
-    expect(item(0).getByText("Enter the text of the suggestion.")).toBeTruthy();
-    expect(mock).toHaveBeenCalledTimes(1);
-    fireEvent.click(item(0).getByRole("button", { name: "Cancel" }));
-    expect(item(0).getByRole("button", { name: "Approve" })).toBeTruthy();
-    expect(item(0).getByText("Waiting for approval")).toBeTruthy();
-  });
-
-  test("while saving the buttons are disabled and it still reads Waiting for approval", async () => {
-    let resolve!: (r: Response) => void;
-    const mock = stubFetch(json(investigation()));
-    await investigate(mock);
-    mock.mockReturnValueOnce(new Promise<Response>((r) => (resolve = r)));
-    fireEvent.click(item(0).getByRole("button", { name: "Approve" }));
-    expect(item(0).getByText("Waiting for approval")).toBeTruthy();
-    for (const name of ["Approve", "Edit", "Reject"]) expect((item(0).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => resolve(json(SAVED)));
-  });
-
-  test.each([
-    ["503", () => json({ detail: { code: "DECISIONS_UNAVAILABLE", message: "x" } }, 503)],
-    ["422 not found", () => json({ detail: { code: "SUGGESTION_NOT_FOUND", message: "x" } }, 422)],
-    ["network", () => new TypeError("Failed to fetch")],
-  ])("AC-90: a failed save (%s) shows the save error and keeps Waiting for approval with its buttons", async (_name, make) => {
-    await investigate(stubFetch(json(investigation()), make()));
-    fireEvent.click(item(0).getByRole("button", { name: "Approve" }));
-    expect(await item(0).findByText("Your decision could not be saved. Try again.")).toBeTruthy();
-    expect(item(0).getByText("Waiting for approval")).toBeTruthy();
-    expect((item(0).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  test("AC-90: a failed edit keeps the edited text to try again", async () => {
-    await investigate(stubFetch(json(investigation()), json({ detail: { code: "DECISIONS_UNAVAILABLE", message: "x" } }, 503)));
-    fireEvent.click(item(0).getByRole("button", { name: "Edit" }));
-    fireEvent.change(item(0).getByLabelText("Text of the suggestion"), { target: { value: "Mine." } });
-    fireEvent.click(item(0).getByRole("button", { name: "Save" }));
-    expect(await item(0).findByText("Your decision could not be saved. Try again.")).toBeTruthy();
-    expect((item(0).getByLabelText("Text of the suggestion") as HTMLTextAreaElement).value).toBe("Mine.");
-  });
-
-  test("AC-95: no_suggestion reads No suggestion could be made, then What was checked", async () => {
+  test("AC-95: no_suggestion reads No suggestion could be made, with no list of what was checked", async () => {
     stubFetch(json(investigation({ status: "no_suggestion", suggestions: [] })));
     render(<InvestigationPanel orderId="o1" />);
     fireEvent.click(screen.getByRole("button", { name: "Investigate" }));
     expect(await screen.findByText("No suggestion could be made")).toBeTruthy();
-    expect(screen.getByRole("list", { name: "What was checked" })).toBeTruthy();
+    expect(screen.queryByText("What was checked")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Suggested next steps/ })).toBeNull();
   });
 

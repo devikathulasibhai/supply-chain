@@ -6,7 +6,6 @@ import {
   AtRiskOrdersError,
   NO_FILTERS,
   RULE_NAMES,
-  cancellationNote,
   estimateLabel,
   fetchAtRiskOrders,
   formatDaysLeft,
@@ -198,7 +197,6 @@ describe("api", () => {
     expect(formatOtherSellers(2)).toBe("+2 more sellers");
     expect(shortSellerId(SELLER_A)).toBe("3442f895");
     expect(estimateLabel("2018-06-30")).toBe("Estimate · as of 30 June 2018");
-    expect(cancellationNote("2018-06-30")).toContain("orders cancelled after 30 June 2018 are also left out");
   });
 });
 
@@ -227,6 +225,7 @@ describe("page", () => {
       .map((cell) => cell.textContent);
     expect(headers).toEqual([
       "Level",
+      "Order",
       "Score",
       "Promised",
       "Days left",
@@ -237,15 +236,19 @@ describe("page", () => {
     ]);
     const cells = within(rows()[0]!).getAllByRole("cell");
     expect(cells[0]!.textContent).toBe("High");
-    expect(cells[1]!.textContent).toBe("5");
-    expect(cells[2]!.textContent).toBe("2 July 2018");
-    expect(cells[3]!.textContent).toBe("2 days");
-    const short = within(cells[4]!).getByText("3442f895");
+    // The order: its short ID, the full ID on hover and for screen readers, and its categories.
+    const orderId = page().orders[0]!.order_id;
+    expect(cells[1]!.querySelector("[title]")?.getAttribute("title")).toBe(orderId);
+    expect(cells[1]!.textContent).toContain(orderId);
+    expect(cells[2]!.textContent).toBe("5");
+    expect(cells[3]!.textContent).toBe("2 July 2018");
+    expect(cells[4]!.textContent).toBe("2 days");
+    const short = within(cells[5]!).getByText("3442f895");
     expect(short.getAttribute("title")).toBe(SELLER_A);
-    expect(cells[4]!.textContent).toContain(SELLER_A); // the accessible name carries the full ID
-    expect(cells[4]!.textContent).toContain("(SP)");
-    expect(cells[5]!.textContent).toBe("BA");
-    expect(within(cells[6]!).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    expect(cells[5]!.textContent).toContain(SELLER_A); // the accessible name carries the full ID
+    expect(cells[5]!.textContent).toContain("(SP)");
+    expect(cells[6]!.textContent).toBe("BA");
+    expect(within(cells[7]!).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       RULE_NAMES.RK2,
       RULE_NAMES.RK4,
     ]);
@@ -268,7 +271,7 @@ describe("page", () => {
     stubFetch(jsonResponse(200, page({ orders })));
     render(<AtRiskOrdersPage />);
     await screen.findByRole("table");
-    const cell = within(rows()[0]!).getAllByRole("cell")[7]!;
+    const cell = within(rows()[0]!).getAllByRole("cell")[8]!;
     const items = within(cell).getAllByRole("listitem");
     expect(items).toHaveLength(1);
     expect(items[0]!.textContent).toContain("Not available: fewer than 10 past orders for this seller");
@@ -388,11 +391,12 @@ describe("page", () => {
     }
   });
 
-  test("AC-42: the page shows 'Estimate · as of 30 June 2018' and the cancellation note", async () => {
+  test("AC-42: the page shows neither the Estimate label nor the cancellation note", async () => {
     stubFetch(jsonResponse(200, page()));
     render(<AtRiskOrdersPage />);
-    expect(await screen.findByText("Estimate · as of 30 June 2018")).toBeTruthy();
-    expect(screen.getByText(cancellationNote("2018-06-30"))).toBeTruthy();
+    await screen.findByRole("table");
+    expect(screen.queryByText(/^Estimate · as of/)).toBeNull();
+    expect(screen.queryByText(/does not record when an order was cancelled/)).toBeNull();
   });
 
   test("AC-44: seller shows '+1 more seller'", async () => {
@@ -403,7 +407,7 @@ describe("page", () => {
     stubFetch(jsonResponse(200, page({ orders })));
     render(<AtRiskOrdersPage />);
     await screen.findByRole("table");
-    const sellers = rows().map((row) => within(row).getAllByRole("cell")[4]!.textContent);
+    const sellers = rows().map((row) => within(row).getAllByRole("cell")[5]!.textContent);
     expect(sellers[0]).toContain("+1 more seller");
     expect(sellers[0]).not.toContain("sellers");
     expect(sellers[1]).toContain("+2 more sellers");
@@ -428,12 +432,12 @@ describe("page", () => {
     await act(async () => {
       pending[1]!.resolve(jsonResponse(200, page({ orders: [order({ customer_state: "RJ" })] })));
     });
-    await waitFor(() => expect(within(rows()[0]!).getAllByRole("cell")[5]!.textContent).toBe("RJ"));
+    await waitFor(() => expect(within(rows()[0]!).getAllByRole("cell")[6]!.textContent).toBe("RJ"));
 
     await act(async () => {
       pending[0]!.resolve(jsonResponse(200, page({ orders: [order({ customer_state: "BA" })] })));
     });
-    expect(within(rows()[0]!).getAllByRole("cell")[5]!.textContent).toBe("RJ");
+    expect(within(rows()[0]!).getAllByRole("cell")[6]!.textContent).toBe("RJ");
   });
 });
 

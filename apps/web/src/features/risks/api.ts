@@ -231,11 +231,6 @@ export function estimateLabel(dataDate: string): string {
   return `Estimate · as of ${formatLongDate(dataDate)}`;
 }
 
-/** The known-limit note (intent BR33, §11). */
-export function cancellationNote(dataDate: string): string {
-  return `Olist does not record when an order was cancelled, so orders cancelled after ${formatLongDate(dataDate)} are also left out.`;
-}
-
 // --- OV-13: the risk breakdown, GET /api/risks/summary (spec tasks/work/OV-04/OV-13/spec.md §6) -----
 
 export interface LevelCount {
@@ -631,4 +626,9 @@ export function formatDecidedAt(decidedAt: string): string {
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(when);
   const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(when);
   return `${day}, ${time}`;
+}
+
+/** A category name for reading: "sports_leisure" → "sports leisure". */
+export function categoryLabel(name: string): string {
+  return name.replace(/_/g, " ");
 }

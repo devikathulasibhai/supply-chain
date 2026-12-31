@@ -876,6 +876,14 @@ a:hover {
   font-size: var(--font-size-sm);
 }
 
+.risk-table__categories {
+  display: block;
+  max-width: 12rem;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
 /* Show review evidence: outlined, shaded while open. */
 .action-button {
   display: inline-flex;
@@ -1146,14 +1154,9 @@ a:hover {
   border-top: 1px solid var(--color-border);
 }
 
-.investigation__heading,
-.investigation__checked-heading {
+.investigation__heading {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-base);
-}
-
-.investigation__checked-heading {
-  margin-top: var(--space-3);
 }
 
 .investigation__ai {
@@ -1167,8 +1170,7 @@ a:hover {
 }
 
 .investigation__limit,
-.investigation__based-on,
-.investigation__waiting {
+.investigation__based-on {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -1193,24 +1195,6 @@ a:hover {
 
 .investigation__action {
   font-weight: 600;
-}
-
-.investigation__edit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-width: 40rem;
-}
-
-.investigation__edit textarea {
-  min-height: 4rem;
-  font: inherit;
-}
-
-.investigation__buttons {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
 }
 
 /* --- demand trends (OV-07) ------------------------------------------------------------- */

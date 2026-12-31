@@ -115,14 +115,14 @@ function stubSummary(...responses: Array<Response | Error>) {
 const card = () => screen.getByRole("region", { name: "Orders at risk" });
 
 describe("AtRiskOrdersCard", () => {
-  test("AC-57: the overview card shows the total as a link with the estimate label", async () => {
+  test("AC-57: the overview card shows the total as a link, with no estimate label", async () => {
     const mock = stubSummary(json(SUMMARY));
     render(<AtRiskOrdersCard />);
 
     expect(within(card()).getByRole("status").textContent).toBe("Loading orders at risk…");
     const link = await screen.findByRole("link", { name: "672 orders at risk: see the risks behind them" });
     expect(link.textContent).toBe("672");
-    expect(within(card()).getByText("Estimate · as of 30 June 2018")).toBeTruthy();
+    expect(within(card()).queryByText(/^Estimate · as of/)).toBeNull();
     expect(within(card()).queryByRole("status")).toBeNull();
     expect(mock).toHaveBeenCalledTimes(1);
     expect(String(mock.mock.calls[0][0])).toBe("/api/risks/summary");
@@ -153,7 +153,7 @@ describe("AtRiskOrdersCard", () => {
 
     expect(await within(card()).findByText("No orders at risk")).toBeTruthy();
     expect(within(card()).queryByRole("link")).toBeNull();
-    expect(within(card()).getByText("Estimate · as of 30 June 2018")).toBeTruthy();
+    expect(within(card()).queryByText(/^Estimate · as of/)).toBeNull();
   });
 
   test.each([
