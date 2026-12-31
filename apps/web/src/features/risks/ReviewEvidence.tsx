@@ -51,16 +51,32 @@ export default function ReviewEvidence({ orderId }: ReviewEvidenceProps) {
   }, [shown, orderId]);
 
   return (
-    <section className="review-evidence" aria-label="Review evidence">
-      <button
-        type="button"
-        className="risk-reasons__toggle"
-        aria-expanded={shown}
-        aria-controls={panelId}
-        onClick={() => setShown((value) => !value)}
-      >
-        {shown ? "Hide review evidence" : "Show review evidence"}
-      </button>
+    <section className="review-evidence risk-detail__block" aria-label="Review evidence">
+      <div className="risk-detail__head">
+        <div>
+          <h3 className="risk-detail__heading">Past reviews</h3>
+          <p className="risk-detail__hint">Up to 5 reviews of this seller or region, with an AI translation and summary.</p>
+        </div>
+        <button
+          type="button"
+          className="action-button action-button--outline"
+          aria-expanded={shown}
+          aria-controls={panelId}
+          onClick={() => setShown((value) => !value)}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <path
+              d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 6h8M8 13h5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {shown ? "Hide review evidence" : "Show review evidence"}
+        </button>
+      </div>
       {shown && (
         <div className="review-evidence__panel" id={panelId}>
           <EvidenceBody state={state} />
@@ -126,17 +142,19 @@ function Source({ source }: { source: ReviewSource }) {
       <p className="review-evidence__meta">
         Review {source.review_id} · {formatLongDate(source.answered_on)} · {source.score} of 5 · {match}
       </p>
-      <p className="review-evidence__label">Original (Portuguese)</p>
-      <p className="review-evidence__text" lang="pt">
+      {/* The stored reviews were translated to English once (CLAUDE.md, Data), so the AI's
+          translation is shown only where it differs from the stored text. */}
+      <p className="review-evidence__label">Review (translated from Portuguese)</p>
+      <p className="review-evidence__text" lang="en">
         {source.original_text}
       </p>
-      <p className="review-evidence__label">Translation (AI-generated)</p>
-      {source.translation === null ? (
-        <p className="review-evidence__text review-evidence__text--missing">Translation not available</p>
-      ) : (
-        <p className="review-evidence__text" lang="en">
-          {source.translation}
-        </p>
+      {source.translation !== null && source.translation.trim() !== source.original_text.trim() && (
+        <>
+          <p className="review-evidence__label">AI rewording (AI-generated)</p>
+          <p className="review-evidence__text" lang="en">
+            {source.translation}
+          </p>
+        </>
       )}
     </li>
   );

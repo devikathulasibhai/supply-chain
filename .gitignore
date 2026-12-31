@@ -11,3 +11,7 @@ __pycache__/
 data/raw/
 # Backups written by python -m app.db.date_shift
 data/backups/
+# Review documents written by python -m app.modules.reviews.index (screened review text)
+data/review-documents/
+data/review-documents.tmp/
+data/review-documents.old/

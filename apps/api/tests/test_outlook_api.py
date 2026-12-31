@@ -438,24 +438,140 @@ def test_OV07_demand_trend_is_unchanged_beside_the_outlook(client):
     assert test_client.get("/api/demand/outlook").status_code == 200
 
 
+# --- GET /api/demand/outlook/categories: expected demand by category -----------------------
+
+CATEGORIES_URL = "/api/demand/outlook/categories"
+
+
+def mixed() -> Data:
+    """Four categories over 200 days ending on D: bed_bath_table (2 a day), toys (1 a day),
+    an untranslated category (every 4th day), uncategorised products (every 7th day) and a
+    product missing from the products table (counted under Uncategorised); and 5 sales of a
+    small category, too few for a confident estimate. Half the toys go to RJ."""
+    data = steady(200, 2)
+    data.product("p2", "brinquedos", "toys").product("p3", "artes").product("p4", None)
+    data.product("p5", "flores", "flowers")
+    start = D - timedelta(days=199)
+    for k in range(200):
+        day = start + timedelta(days=k)
+        data.sale(day, 1, product="p2", state="RJ" if k % 2 else "SP")
+        if k % 4 == 0:
+            data.sale(day, 1, product="p3")
+        if k % 7 == 0:
+            data.sale(day, 1, product="p4")
+        if k % 14 == 0:
+            data.sale(day, 1, product="p9")  # not in olist_products
+    for k in range(5):
+        data.sale(D - timedelta(days=k), 1, product="p5")
+    return data
+
+
+def test_categories_add_up_to_the_totals_and_the_shares_to_about_100(client):
+    body = client(mixed()).get(CATEGORIES_URL).json()
+    rows = body["categories"]
+    assert body["expected"] == sum(r["expected"] for r in rows)
+    assert body["units_ordered"] == sum(r["units_ordered"] for r in rows)
+    assert abs(sum(r["percent"] for r in rows) - 100) <= 0.05 * len(rows)
+    for r in rows:
+        assert r["percent"] == fc.round_half_up(r["expected"] / body["expected"] * 100, 1)
+    assert [r["expected"] for r in rows] == sorted((r["expected"] for r in rows), reverse=True)
+    assert body["period"] == {"start": "2026-07-01", "end": "2026-07-28"}
+    assert body["ordered_period"] == {"start": "2026-06-03", "end": "2026-06-30"}
+    assert body["method"] == "recent_average"
+
+
+def test_units_ordered_is_the_28_days_to_D_and_matches_the_outlook(client):
+    test_client = client(mixed())
+    body = test_client.get(CATEGORIES_URL).json()
+    assert body["units_ordered"] == test_client.get("/api/demand/outlook").json()["last_28_total"]
+
+
+def test_names_are_english_when_translated_and_uncategorised_holds_the_rest(client):
+    rows = {r["name"]: r for r in client(mixed()).get(CATEGORIES_URL).json()["categories"]}
+    assert set(rows) == {"bed_bath_table", "toys", "artes", "Uncategorised", "flowers"}
+    assert rows["toys"]["key"] == "brinquedos"
+    assert rows["Uncategorised"]["key"] == "uncategorised"
+    # p4 (no category) every 7th day and p9 (no product row) every 14th day, in the last 28 days.
+    assert rows["Uncategorised"]["units_ordered"] == 4 + 2
+
+
+def test_each_category_uses_the_standard_method_on_its_own_56_days(client, make_db, open_db):
+    data = mixed()
+    rows = {r["key"]: r for r in client(data).get(CATEGORIES_URL).json()["categories"]}
+    db = open_db(make_db(data))
+    series = service.units_by_day(db, D - timedelta(days=55), D, "brinquedos")
+    assert rows["brinquedos"]["expected"] == fc.total_of(fc.daily_estimate(fc.STANDARD_METHOD, series, D))
+
+
+def test_fewer_than_20_units_in_the_56_days_is_low_confidence(client):
+    data = mixed()
+    data.product("p6", "relogios", "watches")
+    for k in range(20):
+        data.sale(D - timedelta(days=k), 1, product="p6")
+    rows = {r["name"]: r for r in client(data).get(CATEGORIES_URL).json()["categories"]}
+    assert rows["flowers"]["confidence"] == "low" and rows["flowers"]["history_units"] == 5
+    assert rows["watches"]["confidence"] == "normal" and rows["watches"]["history_units"] == 20
+    assert rows["bed_bath_table"]["confidence"] == "normal"
+
+
+def test_the_filters_narrow_every_number_and_keep_the_choices(client):
+    test_client = client(mixed())
+    everything = test_client.get(CATEGORIES_URL).json()
+    rj = test_client.get(CATEGORIES_URL, params={"customer_state": "rj"}).json()
+    assert rj["customer_state"] == "RJ"
+    assert [r["name"] for r in rj["categories"]] == ["toys"]
+    assert rj["units_ordered"] == 14 and rj["expected"] == rj["categories"][0]["expected"]
+    assert rj["categories"][0]["percent"] == 100.0
+    assert rj["customer_states"] == everything["customer_states"] == ["RJ", "SP"]
+    assert rj["category_options"] == everything["category_options"]
+    assert everything["category_options"][-1] == {"key": "uncategorised", "name": "Uncategorised"}
+
+    toys = test_client.get(CATEGORIES_URL, params={"category": "brinquedos"}).json()
+    assert [r["key"] for r in toys["categories"]] == ["brinquedos"]
+    both = test_client.get(CATEGORIES_URL, params={"category": "brinquedos", "customer_state": "SP"}).json()
+    assert both["units_ordered"] + rj["units_ordered"] == toys["units_ordered"]
+
+
+def test_an_unknown_filter_value_gives_an_empty_table_and_a_bad_state_422(client):
+    test_client = client(mixed())
+    empty = test_client.get(CATEGORIES_URL, params={"customer_state": "ZZ"}).json()
+    assert empty["categories"] == [] and empty["expected"] == 0 and empty["units_ordered"] == 0
+    assert test_client.get(CATEGORIES_URL, params={"category": "nothing"}).json()["categories"] == []
+    assert test_client.get(CATEGORIES_URL, params={"customer_state": "SP1"}).status_code == 422
+
+
+def test_sales_after_D_change_no_category_figure(client):
+    data = mixed()
+    before = client(data).get(CATEGORIES_URL).json()
+    for k in range(1, 30):
+        data.sale(D + timedelta(days=k), 50, product="p2")
+    assert client(data).get(CATEGORIES_URL).json() == before
+
+
+@pytest.mark.parametrize("skip", ["olist_orders", "olist_order_items"])
+def test_categories_with_a_missing_table_answer_503(client, skip):
+    response = client(Data(), skip=(skip,)).get(CATEGORIES_URL)
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "EXPECTED_DEMAND_UNAVAILABLE"
+
+
+def test_categories_GET_never_imports_the_agent(client, monkeypatch):
+    monkeypatch.delitem(sys.modules, "app.modules.outlook.agent", raising=False)
+    assert client(mixed()).get(CATEGORIES_URL).status_code == 200
+    assert "app.modules.outlook.agent" not in sys.modules
+
+
 # --- POST /api/demand/outlook/agent (T10; spec §6.1, §6.6, §8) ---------------------------
 
 AGENT_URL = "/api/demand/outlook/agent"
 _REQUEST = httpx.Request("POST", "https://example.invalid/v1")
 TEXT = "Units went from {history.previous_28_total} to {history.last_28_total}."
-AGENT_DOWN = {"code": "DEMAND_AGENT_UNAVAILABLE",
-              "message": "The demand agent is not available right now"}
 
 
-def agent_answer(method="recent_average", explanation=TEXT, *, finish="stop", refusal=None,
-                 content=None):
+def agent_answer(explanation=TEXT, figures=(), *, finish="stop", refusal=None, content=None):
     text = content if content is not None else json.dumps(
-        {"method": method, "explanation": explanation, "figures": []})
+        {"explanation": explanation, "figures": list(figures)})
     return completion(ChatCompletionMessage(role="assistant", content=text, refusal=refusal), finish)
-
-
-def method_tested(method="recent_average"):
-    return tools(("test_method", json.dumps({"method": method})))
 
 
 @pytest.fixture
@@ -479,41 +595,51 @@ def no_key(monkeypatch):
     llm.get_llm_client.cache_clear()
 
 
-def test_AC122_POST_gives_a_ready_result(client, fake_ai):
-    script = fake_ai(Script(method_tested(), agent_answer()))
-    response = client(steady(200, 2)).post(AGENT_URL)
+def test_AC122_POST_gives_the_GET_numbers_and_a_ready_explanation(client, fake_ai):
+    script = fake_ai(Script(agent_answer(
+        "{forecast.category.1.name} leads with {forecast.category.1.expected} of {forecast.expected} units.",
+        ["forecast.expected"])))
+    test_client = client(mixed())
+    response = test_client.post(AGENT_URL)
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ready"
-    assert body["estimate"]["method"] == "recent_average"
-    assert body["explanation_text"] == "Units went from 56 to 56."
-    assert body["checks"] == ["Recent demand", "Tested: Recent average"]
-    assert len(script.calls) == 2
+    assert body["forecast"] == test_client.get(CATEGORIES_URL).json()
+    first = body["forecast"]["categories"][0]
+    assert body["explanation_text"] == (
+        f"{first['name']} leads with {first['expected']:,} of {body['forecast']['expected']:,} units.")
+    assert body["checks"] == ["Recent demand", "Expected demand by category"]
+    assert [f["key"] for f in body["figures"]] == [
+        "forecast.category.1.name", "forecast.category.1.expected", "forecast.expected"]
+    assert len(script.calls) == 1
 
 
-def test_POST_gives_no_better_estimate(client, fake_ai):
-    fake_ai(Script(method_tested(), agent_answer("recent_trend")))
-    body = client(steady(200, 2)).post(AGENT_URL).json()
-    assert body["status"] == "no_better_estimate"
-    assert body["estimate"] is None and body["figures"] is None
-    assert body["standard"]["method"] == "recent_average"
-    assert body["checks"] == ["Recent demand", "Tested: Recent average"]
+def test_POST_with_filters_explains_the_filtered_numbers(client, fake_ai):
+    fake_ai(Script(agent_answer("Expected: {forecast.expected}.")))
+    test_client = client(mixed())
+    body = test_client.post(AGENT_URL, params={"customer_state": "RJ"}).json()
+    filtered = test_client.get(CATEGORIES_URL, params={"customer_state": "RJ"}).json()
+    assert body["forecast"] == filtered
+    assert body["explanation_text"] == f"Expected: {filtered['expected']:,}."
 
 
-def test_POST_gives_no_estimate(client, fake_ai):
-    fake_ai(Script(method_tested(), agent_answer(explanation="Units rose because of {history.last_28_total}.")))
-    body = client(steady(200, 2)).post(AGENT_URL).json()
-    assert body == {"status": "no_estimate", "standard": None, "estimate": None,
-                    "explanation": None, "explanation_text": None, "figures": None, "checks": []}
+def test_POST_with_a_failed_check_gives_the_numbers_and_no_explanation(client, fake_ai):
+    fake_ai(Script(agent_answer("Units rose because of {history.last_28_total}.")))
+    test_client = client(mixed())
+    body = test_client.post(AGENT_URL).json()
+    assert body["status"] == "no_explanation"
+    assert body["explanation"] is None and body["explanation_text"] is None and body["figures"] is None
+    assert body["forecast"] == test_client.get(CATEGORIES_URL).json()
 
 
-def test_TOO_FEW_SALES_POST_answers_422_with_no_AI_call(client, fake_ai):
+def test_TOO_FEW_SALES_POST_gives_the_numbers_with_no_AI_call(client, fake_ai):
     script = fake_ai(Script())
     data = Data().daily(D - timedelta(days=18), 19, 1)
     response = client(data).post(AGENT_URL)
-    assert response.status_code == 422
-    assert response.json()["detail"] == {"code": "TOO_FEW_SALES",
-                                         "message": "There are too few sales to estimate demand."}
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "too_few_sales"
+    assert body["forecast"]["units_ordered"] == 19
     assert script.calls == []
 
 
@@ -525,12 +651,12 @@ def test_AC132_POST_with_unreadable_data_answers_503_expected_demand(client, fak
     assert script.calls == []
 
 
-def test_AC129_no_key_answers_503_and_GET_still_answers_200(client, no_key):
-    test_client = client(steady(200, 2))
+def test_AC129_no_key_still_gives_the_numbers(client, no_key):
+    test_client = client(mixed())
     response = test_client.post(AGENT_URL)
-    assert response.status_code == 503
-    assert response.json()["detail"] == AGENT_DOWN
-    assert test_client.get("/api/demand/outlook").status_code == 200
+    assert response.status_code == 200
+    assert response.json()["status"] == "unavailable"
+    assert response.json()["forecast"] == test_client.get(CATEGORIES_URL).json()
 
 
 @pytest.mark.parametrize("step", [
@@ -540,28 +666,29 @@ def test_AC129_no_key_answers_503_and_GET_still_answers_200(client, no_key):
     openai.APIConnectionError(request=_REQUEST),
     agent_answer(refusal="I can't help with that.", content=""),
     agent_answer(content="not json"),
+    agent_answer(content=json.dumps({"method": "recent_average", "explanation": "x", "figures": []})),
     agent_answer(finish="length"),
-], ids=["timeout", "rate_limit", "api_error", "connection", "refusal", "invalid_json", "length"])
-def test_AC129_each_AI_failure_answers_503_and_GET_still_answers_200(client, fake_ai, step):
-    fake_ai(Script(method_tested(), step, step))  # the call and its one retry
-    test_client = client(steady(200, 2))
-    response = test_client.post(AGENT_URL)
-    assert response.status_code == 503
-    assert response.json()["detail"] == AGENT_DOWN
-    assert test_client.get("/api/demand/outlook").status_code == 200
+], ids=["timeout", "rate_limit", "api_error", "connection", "refusal", "invalid_json", "old_format", "length"])
+def test_AC129_each_AI_failure_still_gives_the_numbers(client, fake_ai, step):
+    fake_ai(Script(step, step))  # the call and its one retry
+    test_client = client(mixed())
+    body = test_client.post(AGENT_URL).json()
+    assert body["status"] == "unavailable"
+    assert body["explanation_text"] is None
+    assert body["forecast"] == test_client.get(CATEGORIES_URL).json()
 
 
 def test_AC128_POST_writes_nothing(client, make_db, fake_ai, monkeypatch):
-    fake_ai(Script(method_tested(), agent_answer()))
-    path = make_db(steady(200, 2))
+    fake_ai(Script(agent_answer()))
+    path = make_db(mixed())
     before = path.read_bytes()
     monkeypatch.setenv("DATABASE_PATH", str(path))
     assert TestClient(app).post(AGENT_URL).json()["status"] == "ready"
     assert path.read_bytes() == before
 
 
-def test_POST_takes_no_input(client, fake_ai):
-    fake_ai(Script(method_tested(), agent_answer()))
-    response = client(steady(200, 2)).post(AGENT_URL, json={"as_of": "2026-10-01", "method": "x"})
+def test_POST_ignores_a_body(client, fake_ai):
+    fake_ai(Script(agent_answer()))
+    response = client(mixed()).post(AGENT_URL, json={"as_of": "2026-10-01", "method": "x"})
     assert response.status_code == 200
-    assert response.json()["estimate"]["method"] == "recent_average"
+    assert response.json()["forecast"]["data_date"] == "2026-06-30"

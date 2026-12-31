@@ -13,11 +13,6 @@ const UNAVAILABLE = "Delivery performance is not available right now.";
 const DELIVERED_HEADING = "Delivered orders";
 const OPEN_HEADING = "Open orders";
 const NO_DELIVERIES = "No deliveries yet";
-const OVERDUE_NOTE = "Overdue includes every open order past its promised date, whatever the period.";
-
-function noOutcomeNote(days: number): string {
-  return `No outcome recorded: open orders more than ${formatCount(days)} days past their promised date. Olist has no later record of them.`;
-}
 
 type Status = "loading" | "ready" | "unavailable";
 
@@ -134,12 +129,6 @@ export default function DeliveryPerformance({ period }: DeliveryPerformanceProps
                 <dd>{count(data?.open.no_outcome)}</dd>
               </div>
             </dl>
-            {data !== null && (
-              <>
-                <p className="delivery__note">{OVERDUE_NOTE}</p>
-                <p className="delivery__note">{noOutcomeNote(data.open.no_outcome_after_days)}</p>
-              </>
-            )}
           </div>
         </div>
       </div>

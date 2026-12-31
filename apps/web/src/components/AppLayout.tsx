@@ -1,4 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
+import { useAuth } from "../features/auth/AuthContext.ts";
+import UserMenu from "../features/auth/UserMenu.tsx";
+import ChatWidget from "../features/chat/ChatWidget.tsx";
 
 interface NavItem {
   label: string;
@@ -9,7 +12,6 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/" },
   { label: "At-risk orders", href: "/risks/orders" },
-  { label: "Assistant", href: "/chat" },
   { label: "Orders" },
   { label: "Products" },
   { label: "Sellers" },
@@ -22,11 +24,16 @@ interface AppLayoutProps {
   children: ReactNode;
 }
 
-/** The app frame: navigation sidebar on the left, header bar and content on the right. */
+/**
+ * The app frame: navigation sidebar on the left, header bar and content on the right, and
+ * the assistant's chat button at the bottom right of every page.
+ */
 export default function AppLayout({ title, children }: AppLayoutProps) {
   const navId = useId();
   // Only matters on small screens, where the menu collapses behind the button (app.css).
   const [menuOpen, setMenuOpen] = useState(false);
+  // Only set while sign-in is on (features/auth/AuthGate.tsx).
+  const auth = useAuth();
 
   return (
     <div className="app-shell">
@@ -75,9 +82,15 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
       <div className="main">
         <header className="page-header">
           <h2 className="page-header__title">{title}</h2>
+          {auth && (
+            <div className="page-header__user">
+              <UserMenu auth={auth} />
+            </div>
+          )}
         </header>
         <main className="page-content">{children}</main>
       </div>
+      <ChatWidget />
     </div>
   );
 }

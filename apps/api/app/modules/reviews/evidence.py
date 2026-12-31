@@ -35,16 +35,21 @@ from app.modules.risks.schemas import AtRiskOrder, ReviewEvidence, ReviewSource,
 
 # --- §7 step 1: personal-detail screening (intent BR73, spec §13 OQ-03) -------------
 
-SCREENING_VERSION = "2"  # 2: the wider name rule of spec §13 OQ-12
+SCREENING_VERSION = "3"  # 2: the wider name rule of spec §13 OQ-12; 3: English phrases and titles
 REMOVED = "[removed]"
 
 _UPPER = "A-ZÀ-ÖØ-Ý"
 _LOWER = "a-zß-öø-ÿ"
 _CAPITALISED = rf"[{_UPPER}][{_LOWER}]+"
 
-# A comment that may name a person is never indexed, sent, counted or shown.
-_NAME_PHRASE = re.compile(r"\b(?:meu nome|me chamo|my name is)\b", re.IGNORECASE)
-_TITLE_AND_NAME = re.compile(rf"\b(?:Sr|Sra|Srta|Dona|Dr|Dra)\.?\s+{_CAPITALISED}")
+# A comment that may name a person is never indexed, sent, counted or shown. The review text
+# was translated to English (Portuguese originals in data/backups), so both languages count.
+_NAME_PHRASE = re.compile(
+    r"\b(?:meu nome|me chamo|my name is|my name's|i am called|i'm called)\b", re.IGNORECASE
+)
+_TITLE_AND_NAME = re.compile(
+    rf"\b(?:Sr|Sra|Srta|Dona|Dr|Dra|Mr|Mrs|Ms|Miss|Mx)\.?\s+{_CAPITALISED}"
+)
 _TWO_CAPITALISED = re.compile(rf"\b{_CAPITALISED}\s+{_CAPITALISED}\b")
 # Two words in a row written in capitals, each of 2 or more letters (spec §13 OQ-12).
 _TWO_IN_CAPITALS = re.compile(rf"\b[{_UPPER}]{{2,}}\s+[{_UPPER}]{{2,}}\b")

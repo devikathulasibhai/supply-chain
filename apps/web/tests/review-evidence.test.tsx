@@ -163,17 +163,27 @@ describe("ReviewEvidence", () => {
     expect(sources).toHaveLength(3);
     expect(within(sources[0]!).getByText("Review r1 · 14 May 2018 · 2 of 5 · Same seller")).toBeTruthy();
     expect(within(sources[2]!).getByText("Review r3 · 14 May 2018 · 2 of 5 · Same region (BA)")).toBeTruthy();
-    expect(within(sources[0]!).getByText("Original (Portuguese)")).toBeTruthy();
-    expect(within(sources[0]!).getByText("Atrasou muito (r1)").getAttribute("lang")).toBe("pt");
-    expect(within(sources[0]!).getByText("Translation (AI-generated)")).toBeTruthy();
+    expect(within(sources[0]!).getByText("Review (translated from Portuguese)")).toBeTruthy();
+    expect(within(sources[0]!).getByText("Atrasou muito (r1)").getAttribute("lang")).toBe("en");
+    // Here the AI's wording differs from the stored text, so it is shown too.
+    expect(within(sources[0]!).getByText("AI rewording (AI-generated)")).toBeTruthy();
     expect(within(sources[0]!).getByText("It was very late (r1)")).toBeTruthy();
     expect(screen.getByText("Past reviews describe other orders. They cannot show why this order may be late.")).toBeTruthy();
     expect(screen.queryByText(/could not be checked/)).toBeNull();
   });
 
-  test("a missing translation reads Translation not available", async () => {
-    await show(json(evidence({ sources: [source("r1", { translation: null }), source("r2"), source("r3")] })));
-    expect(await screen.findByText("Translation not available")).toBeTruthy();
+  test("with no AI wording, or one the same as the stored text, only the stored English text is shown", async () => {
+    await show(json(evidence({ sources: [
+      source("r1", { translation: null }),
+      source("r2", { original_text: "It was late", translation: " It was late " }),
+      source("r3"),
+    ] })));
+    const sources = within(await screen.findByRole("list", { name: "Past reviews" })).getAllByRole("listitem");
+    expect(within(sources[0]!).queryByText("AI rewording (AI-generated)")).toBeNull();
+    expect(within(sources[1]!).queryByText("AI rewording (AI-generated)")).toBeNull();
+    expect(within(sources[1]!).getAllByText(/It was late/)).toHaveLength(1);
+    expect(within(sources[2]!).getByText("AI rewording (AI-generated)")).toBeTruthy();
+    expect(screen.queryByText("Translation not available")).toBeNull();
   });
 
   test("AC-72: sources_only shows the note and the sources, and no summary", async () => {

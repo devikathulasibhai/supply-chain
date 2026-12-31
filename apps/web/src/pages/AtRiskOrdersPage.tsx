@@ -4,8 +4,6 @@ import RiskTable from "../features/risks/RiskTable.tsx";
 import {
   FILTER_KEYS,
   NO_FILTERS,
-  cancellationNote,
-  estimateLabel,
   fetchAtRiskOrders,
   formatCount,
   parseRiskQuery,
@@ -76,6 +74,7 @@ export default function AtRiskOrdersPage() {
 
   const data = state.data;
   const loading = state.status === "loading";
+  const filtering = FILTER_KEYS.some((key) => query.filters[key] !== "");
 
   return (
     <section className="card risks" aria-label="At-risk orders" aria-busy={loading}>
@@ -83,15 +82,27 @@ export default function AtRiskOrdersPage() {
         <p role="status">Loading at-risk orders…</p>
       ) : (
         <>
-          <p className="risks__estimate">{estimateLabel(data.data_date)}</p>
-          <p className="risks__note">{cancellationNote(data.data_date)}</p>
           {data.eligible_orders === 0 ? (
             <p className="risks__message" role="status">
               {NO_ELIGIBLE}
             </p>
           ) : (
             <div className={loading ? "risks__body risks__body--loading" : "risks__body"}>
-              <RiskFilters options={data.filters} value={query.filters} onChange={changeFilter} />
+              <div className="risks__filter-bar">
+                <RiskFilters options={data.filters} value={query.filters} onChange={changeFilter} />
+                {filtering && data.matching_orders > 0 && (
+                  <button type="button" className="reasons-toggle risks__clear" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+              {data.matching_orders > 0 && (
+                <p className="risks__count" role="status">
+                  Showing {formatCount((data.page - 1) * data.page_size + 1)}–
+                  {formatCount(Math.min(data.page * data.page_size, data.matching_orders))} of{" "}
+                  {formatCount(data.matching_orders)} at-risk orders, highest risk first
+                </p>
+              )}
               {data.matching_orders === 0 ? (
                 <div className="risks__message" role="status">
                   <p>{NO_MATCH}</p>

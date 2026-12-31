@@ -82,6 +82,38 @@ function errorCode(body: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/**
+ * The overview's default period: the 3 months up to the latest order date in the data (not
+ * today: the data has a fixed end). The start is the same day of the month 3 months earlier,
+ * or that month's last day when it is shorter (31 May → 28 or 29 February).
+ */
+export function threeMonthsEndingOn(latestOrderDate: string): Period {
+  return monthsEndingOn(latestOrderDate, 3);
+}
+
+/** The `months` months up to `endDate`, by the same rule as threeMonthsEndingOn. */
+export function monthsEndingOn(endDate: string, months: number): Period {
+  const end = new Date(`${endDate}T00:00:00Z`);
+  const year = end.getUTCFullYear();
+  const month = end.getUTCMonth() - months; // Date.UTC carries a negative month into the year before
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const start = new Date(Date.UTC(year, month, Math.min(end.getUTCDate(), lastDay)));
+  return { start: start.toISOString().slice(0, 10), end: endDate };
+}
+
+/** The `days` days up to and including `endDate`. */
+export function daysEndingOn(endDate: string, days: number): Period {
+  const end = Date.parse(`${endDate}T00:00:00Z`);
+  return { start: new Date(end - (days - 1) * DAY_MS).toISOString().slice(0, 10), end: endDate };
+}
+
+/** The number of days in a period, both ends included. */
+export function daysInPeriod(period: Period): number {
+  return Math.round((Date.parse(`${period.end}T00:00:00Z`) - Date.parse(`${period.start}T00:00:00Z`)) / DAY_MS) + 1;
+}
+
+const DAY_MS = 86_400_000;
+
 // --- display formats --------------------------------------------------------------------
 
 const counts = new Intl.NumberFormat("en-GB");

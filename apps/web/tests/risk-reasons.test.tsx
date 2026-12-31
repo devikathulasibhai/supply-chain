@@ -116,7 +116,7 @@ function orderRows(): HTMLElement[] {
 }
 
 function risksCell(row: HTMLElement): HTMLElement {
-  return within(row).getAllByRole("cell")[6]!;
+  return within(row).getAllByRole("cell")[7]!;
 }
 
 function toggle(row: HTMLElement): HTMLButtonElement {
@@ -224,14 +224,14 @@ describe("reasons", () => {
     expect(toggle(orderRows()[0]!).getAttribute("aria-expanded")).toBe("false");
   });
 
-  test("AC-56: an order without reasons shows no main reason and no toggle; the 8 columns stay", async () => {
+  test("AC-56: an order without reasons shows no main reason and no toggle; the 9 columns stay", async () => {
     await showPage(jsonResponse(200, page([order("old", undefined)])));
     const row = orderRows()[0]!;
     expect(within(row).queryByRole("button")).toBeNull();
     const headers = within(screen.getByRole("table"))
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent);
-    expect(headers).toEqual(["Level", "Score", "Promised", "Days left", "Seller", "Destination", "Risks", "Not available"]);
+    expect(headers).toEqual(["Level", "Order", "Score", "Promised", "Days left", "Seller", "Destination", "Risks", "Not available"]);
   });
 
   test("error: on 503 the page shows only the unavailable message, with no reasons", async () => {

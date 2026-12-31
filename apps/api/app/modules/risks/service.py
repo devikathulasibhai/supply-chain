@@ -106,7 +106,7 @@ class Item:
 
 @dataclass(frozen=True)
 class Product:
-    category: str | None  # Portuguese name as stored
+    category: str | None  # the name as stored (English since the data was translated)
     display: str | None  # English where translated (intent §14 OQ-21), else the stored name
     weight_g: int | None
 

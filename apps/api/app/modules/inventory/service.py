@@ -1,11 +1,11 @@
-"""Recorded stock levels from the inventory sample (table ``retail_store_inventory``).
+"""Stock levels from the inventory table (``retail_store_inventory``).
 
-The sample is a separate Kaggle dataset ("Retail Store Inventory Forecasting"): one row per
-store, product and day, for five stores (S001–S005) and twenty products (P0001–P0020). It is
-not linked to the Olist orders: no product ID matches, its categories differ, and it ends
-before the data date. Its values look generated (a product's category and region change
-from day to day, and stock does not follow the units sold and ordered), so this module only
-reports what was recorded and never judges a level as low or high.
+The table is generated from the real Olist data by ``app.db.inventory_generator``: one row
+per seller ("store"), product and day, for the best-selling seller-product pairs and every
+pair with a real stock-out signal. Units sold, prices and categories are the real ones; the
+stock level and the units ordered are simulated with a fixed reorder rule, so this module
+reports them as recorded and never judges a level as low or high. IDs are the Olist seller
+and product IDs.
 
 Read only; every query is fixed and every value is bound.
 """
@@ -18,8 +18,9 @@ from datetime import date, timedelta
 from app.modules.risks.service import DATA_DATE
 
 RECENT_DAYS = 28  # the average daily units sold is taken over this many days
-PRODUCT_ID = re.compile(r"P\d{4}")
-STORE_ID = re.compile(r"S\d{3}")
+# Olist IDs: 32 lower-case hexadecimal characters, for products and sellers ("stores") alike.
+PRODUCT_ID = re.compile(r"[0-9a-f]{32}")
+STORE_ID = PRODUCT_ID
 
 _LAST_DATE_SQL = "SELECT MIN(date), MAX(date) FROM retail_store_inventory WHERE date <= ?"
 _IDS_SQL = {

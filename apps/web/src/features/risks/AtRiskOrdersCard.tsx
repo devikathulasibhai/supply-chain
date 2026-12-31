@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
-import { estimateLabel, fetchRiskSummary, formatCount, type RiskSummary } from "./api.ts";
+import { fetchRiskSummary, formatCount, type RiskSummary } from "./api.ts";
 
 // Wording from OV-13 intent §11 and spec §13 OQ-03 (the loading line).
 const HEADING = "Orders at risk";
@@ -60,11 +60,17 @@ export default function AtRiskOrdersCard({ navigate = openPage }: AtRiskOrdersCa
   }
 
   return (
-    <div className="card" role="region" aria-labelledby={headingId} aria-busy={status === "loading"}>
+    <div className="card risk-card__frame" role="region" aria-labelledby={headingId} aria-busy={status === "loading"}>
       <div className="risks risk-card">
-        <h3 id={headingId} className="delivery__title">
-          {HEADING}
-        </h3>
+        <div className="risk-card__head">
+          <svg className="risk-card__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3.5 2.5 20h19L12 3.5Z" />
+            <path d="M12 10v4.5M12 17.2v.1" />
+          </svg>
+          <h3 id={headingId} className="delivery__title">
+            {HEADING}
+          </h3>
+        </div>
         {status === "loading" && <p role="status">{LOADING}</p>}
         {status === "unavailable" && (
           <p className="risks__message" role="status">
@@ -74,21 +80,56 @@ export default function AtRiskOrdersCard({ navigate = openPage }: AtRiskOrdersCa
         {status === "ready" && summary !== null && (
           <div className="risk-card__figure">
             {summary.at_risk_orders > 0 ? (
-              <a
-                className="button risk-total"
-                href={BREAKDOWN}
-                aria-label={`${formatCount(summary.at_risk_orders)} orders at risk: see the risks behind them`}
-                onKeyDown={onKeyDown}
-              >
-                {formatCount(summary.at_risk_orders)}
-              </a>
+              <>
+                <a
+                  className="button risk-total"
+                  href={BREAKDOWN}
+                  aria-label={`${formatCount(summary.at_risk_orders)} orders at risk: see the risks behind them`}
+                  onKeyDown={onKeyDown}
+                >
+                  {formatCount(summary.at_risk_orders)}
+                </a>
+                <LevelSplit summary={summary} />
+                <dl className="risk-card__overdue">
+                  <dt>Already overdue</dt>
+                  <dd>{formatCount(summary.overdue_orders)}</dd>
+                </dl>
+              </>
             ) : (
               <p className="risk-card__none">{NONE}</p>
             )}
-            <p className="risks__estimate">{estimateLabel(summary.data_date)}</p>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The orders by risk level: a bar in proportion, and the counts in words beside it. */
+function LevelSplit({ summary }: { summary: RiskSummary }) {
+  const total = summary.levels.reduce((sum, level) => sum + level.orders, 0);
+  return (
+    <div className="risk-card__levels">
+      <div className="risk-card__bar" aria-hidden="true">
+        {summary.levels.map(
+          ({ level, orders }) =>
+            orders > 0 && (
+              <span
+                key={level}
+                className={`risk-card__segment risk-card__segment--${level.toLowerCase()}`}
+                style={{ flexGrow: total > 0 ? orders : 0 }}
+              />
+            ),
+        )}
+      </div>
+      <ul className="risk-card__legend" aria-label="Orders by risk level">
+        {summary.levels.map(({ level, orders }) => (
+          <li key={level}>
+            <span className={`risk-card__dot risk-card__segment--${level.toLowerCase()}`} aria-hidden="true" />
+            {level} <strong>{formatCount(orders)}</strong>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

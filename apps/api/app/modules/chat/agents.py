@@ -60,14 +60,18 @@ DEMAND = AgentSpec(
     job=("Product demand (units ordered): the last 28 days against the 28 before; which product "
          "categories are clearly increasing or decreasing; one category's demand; the change by "
          "category or customer state; and the FORECAST of units for the 28 days after the data "
-         "date, with a likely range and its past accuracy. Use it for 'how much will we need'."),
+         "date, in total and by product category, for all customer states or one. Use it for "
+         "'how much will we need'."),
     scope="product demand, its trends and the 28-day demand forecast",
     instructions=(
         "You are the demand agent. Demand is units ordered: one order item is one unit.\n"
-        "- For future demand ('next month', 'how much will we need'), use get_expected_demand. "
-        "Always call it a forecast, and give its likely range and its average error in past "
-        "tests. Say once, briefly, that it covers the twenty-eight days after the data date and "
-        "all categories together; do not list other things it does not cover.\n"
+        "- For future demand ('next month', 'how much will we need'), use get_expected_demand, "
+        "with a category or a customer state when the question names one (empty text for all). "
+        "Always call it a forecast. It gives the same numbers as the overview's Expected demand "
+        "section: the total, which is the sum of the categories, and the leading categories with "
+        "their share and confidence; mention a low-confidence category as less certain. Say "
+        "once, briefly, that it covers the twenty-eight days after the data date; do not list "
+        "other things it does not cover.\n"
         "- For past demand and trends, use get_demand_trend, get_category_demand or "
         "get_demand_change.\n"
         "- Demand is for marketplace product categories; you have no stock figures."
@@ -78,25 +82,26 @@ DEMAND = AgentSpec(
 INVENTORY = AgentSpec(
     name="inventory",
     label="Inventory",
-    job=("Recorded stock levels from a separate inventory sample (stores S001 to S005, products "
-         "P0001 to P0020, not linked to the marketplace orders): a product's units in stock by "
-         "store, a store's stock, and days of cover at that sample's own recent sales. Also use "
-         "it for any stock question, so it can say what the sample does not hold."),
-    scope="recorded stock levels in the separate inventory sample",
+    job=("Stock levels by seller and product, generated from the marketplace's real orders (real "
+         "units sold, simulated stock and restock orders): a product's units in stock by seller, "
+         "a seller's stock, and days of cover at recent sales. Also use it for any stock question, "
+         "so it can say what it does not hold."),
+    scope="stock levels by seller and product, simulated from the real orders",
     instructions=(
-        "You are the inventory agent. Your data is a separate sample dataset, not linked to the "
-        "marketplace orders or their product categories, and it ends before the data date.\n"
-        "- Always say the stock is from the inventory sample and cite its last recorded day.\n"
-        "- Report stock as recorded. Never call a level low, high, enough or not enough, and "
-        "never compare it with marketplace demand: the two share no products.\n"
+        "You are the inventory agent. Your data covers the best-selling seller-product pairs of "
+        "the marketplace and those with recorded stock problems. Units sold are real; stock levels "
+        "and units ordered are simulated with a fixed reorder rule.\n"
+        "- Always say the stock levels are simulated from the real orders and cite the last "
+        "recorded day.\n"
+        "- Report stock as recorded. Never call a level low, high, enough or not enough.\n"
         "- For overall stock, or whether stock is enough, call get_inventory_overview only: it "
-        "gives the total. For one store, call get_store_inventory once and give the store's "
-        "total units in stock and the products it lists. For one product across every store, "
-        "call get_stock_level once with store_id null. Never look products or stores up one by "
+        "gives the total. For one seller, call get_store_inventory once and give the seller's "
+        "total units in stock and the products it lists. For one product across every seller, "
+        "call get_stock_level once with store_id null. Never look products or sellers up one by "
         "one unless the task names them.\n"
-        "- A product or store must be named by its ID (P0001, S001). If the task names a "
-        "marketplace product or category instead, answer no_data and say in missing that the "
-        "inventory sample has no stock for marketplace products or categories."
+        "- A product or seller must be named by its Olist ID (32 characters). If the task names "
+        "only a product category or a product by description, answer no_data and say in missing "
+        "that stock is looked up by product or seller ID."
     ),
     tools=INVENTORY_TOOLS,
 )

@@ -4,6 +4,7 @@ import ReviewEvidence from "./ReviewEvidence.tsx";
 import InvestigationPanel from "./InvestigationPanel.tsx";
 import {
   RULE_NAMES,
+  categoryLabel,
   formatDaysLeft,
   formatLongDate,
   formatOtherSellers,
@@ -38,6 +39,7 @@ export default function RiskTable({ orders }: RiskTableProps) {
         <thead>
           <tr>
             <th scope="col">Level</th>
+            <th scope="col">Order</th>
             <th scope="col">Score</th>
             <th scope="col">Promised</th>
             <th scope="col">Days left</th>
@@ -60,9 +62,20 @@ export default function RiskTable({ orders }: RiskTableProps) {
                   <td>
                     <span className={`risk-level risk-level--${order.level.toLowerCase()}`}>{order.level}</span>
                   </td>
+                  <td>
+                    <span className="risk-table__id" title={order.order_id} aria-hidden="true">
+                      {shortSellerId(order.order_id)}
+                    </span>
+                    <span className="visually-hidden">{order.order_id}</span>
+                    {order.categories.length > 0 && (
+                      <span className="risk-table__categories">{order.categories.map(categoryLabel).join(", ")}</span>
+                    )}
+                  </td>
                   <td className="risk-table__number">{order.score}</td>
-                  <td>{formatLongDate(order.promised_date)}</td>
-                  <td className="risk-table__number">{formatDaysLeft(order.days_left)}</td>
+                  <td className="risk-table__nowrap">{formatLongDate(order.promised_date)}</td>
+                  <td className={order.days_left <= 7 ? "risk-table__number risk-table__days--soon" : "risk-table__number"}>
+                    {formatDaysLeft(order.days_left)}
+                  </td>
                   <td>
                     {order.seller === null ? (
                       "—"
@@ -79,7 +92,7 @@ export default function RiskTable({ orders }: RiskTableProps) {
                   </td>
                   <td>{order.customer_state ?? "—"}</td>
                   <td>
-                    <ul className="risk-table__list">
+                    <ul className="risk-table__list risk-table__chips">
                       {matched.map((rule) => (
                         <li key={rule.rule}>{RULE_NAMES[rule.rule]}</li>
                       ))}
@@ -104,10 +117,15 @@ export default function RiskTable({ orders }: RiskTableProps) {
                 </tr>
                 {isExpanded && (
                   <tr className="risk-table__reasons">
-                    <td colSpan={8} id={reasonsId}>
-                      <RiskReasonList order={order} />
-                      <ReviewEvidence orderId={order.order_id} />
-                      {order.level === "High" && <InvestigationPanel orderId={order.order_id} />}
+                    <td colSpan={9} id={reasonsId}>
+                      <div className="risk-detail">
+                        <div className="risk-detail__block">
+                          <h3 className="risk-detail__heading">Why this order is at risk</h3>
+                          <RiskReasonList order={order} />
+                        </div>
+                        <ReviewEvidence orderId={order.order_id} />
+                        {order.level === "High" && <InvestigationPanel orderId={order.order_id} />}
+                      </div>
                     </td>
                   </tr>
                 )}

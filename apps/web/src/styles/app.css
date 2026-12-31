@@ -191,7 +191,8 @@ a:hover {
 .page-header {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Above the page's own sticky parts (table headers, tooltips), so the account menu is too. */
+  z-index: 5;
   display: flex;
   align-items: center;
   min-height: var(--header-height);
@@ -227,8 +228,67 @@ a:hover {
 
 .order-volume {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-3);
   transition: opacity 120ms ease-in;
+}
+
+/* The total and two smaller figures on one line, with no box of their own. */
+.order-volume__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+
+.order-volume__main {
+  margin-right: auto;
+}
+
+.order-volume__summary dt {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.order-volume__summary dd {
+  margin: 0;
+}
+
+.order-volume__total {
+  min-height: 1.2em;
+  font-size: var(--font-size-stat);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-volume__metric {
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--color-border);
+}
+
+.order-volume__metric dd {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-volume__metric-note {
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 40rem) {
+  .order-volume__main {
+    flex-basis: 100%;
+  }
+
+  .order-volume__main + .order-volume__metric {
+    padding-left: 0;
+    border-left: none;
+  }
 }
 
 .order-volume__figures {
@@ -279,12 +339,6 @@ a:hover {
   margin: 0;
 }
 
-.fulfilment__note {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
 /* --- delivery performance (OV-03) ------------------------------------------------------ */
 
 .delivery {
@@ -326,12 +380,6 @@ a:hover {
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--space-3);
   margin: 0;
-}
-
-.delivery__note {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
 }
 
 .period-fields {
@@ -410,6 +458,142 @@ a:hover {
   stroke: var(--chart-focus);
 }
 
+/* Orders placed (DailyOrdersChart): legend, axes and the hover note. */
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.chart__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart__swatch {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 2px;
+}
+
+.chart__swatch--bar {
+  background: var(--chart-bar);
+}
+
+.chart__swatch--selected {
+  background: var(--chart-bar-selected);
+}
+
+.chart__frame {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: 200px auto auto;
+  column-gap: var(--space-2);
+}
+
+.chart__y-title {
+  grid-row: 1;
+  grid-column: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.chart__y-ticks {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.chart__y-spacer {
+  visibility: hidden;
+}
+
+.chart__y-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  line-height: 1;
+}
+
+.chart__plot {
+  position: relative;
+  grid-row: 1;
+  grid-column: 3;
+  min-width: 0;
+}
+
+.chart__grid {
+  stroke: var(--chart-baseline);
+  stroke-dasharray: 4 4;
+}
+
+.chart__x-ticks {
+  position: relative;
+  grid-row: 2;
+  grid-column: 3;
+  height: 1.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.chart__x-tick {
+  position: absolute;
+  top: var(--space-1);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.chart__x-title {
+  grid-row: 3;
+  grid-column: 3;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.chart__tooltip {
+  position: absolute;
+  z-index: 1;
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.chart__tooltip[data-align="start"] {
+  transform: translateX(-0.5rem);
+}
+
+.chart__tooltip[data-align="end"] {
+  transform: translateX(calc(-100% + 0.5rem));
+}
+
+@media (max-width: 48rem) {
+  .chart__x-tick[data-minor] {
+    display: none;
+  }
+}
+
 .chart__selection {
   min-height: 1.5em;
   margin: var(--space-3) 0 0;
@@ -442,6 +626,12 @@ a:hover {
 }
 
 .risks__estimate {
+  justify-self: start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
   font-weight: 600;
 }
 
@@ -460,10 +650,34 @@ a:hover {
   opacity: 0.6;
 }
 
+/* The filters: one light panel, an even grid of selects, Clear filters at its end. */
+.risks__filter-bar {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
 .risk-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.risk-filters .field select {
+  width: 100%;
+  max-width: none;
+}
+
+.risks__clear {
+  justify-self: end;
+}
+
+.risks__count {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .field select {
@@ -510,6 +724,14 @@ a:hover {
 
 .risk-table__wrap {
   overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  /* lets the expanded row's panels size to the visible width (.risk-detail) */
+  container-type: inline-size;
+}
+
+.risk-table__nowrap {
+  white-space: nowrap;
 }
 
 .risk-table {
@@ -520,15 +742,50 @@ a:hover {
 
 .risk-table th,
 .risk-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
 }
 
+.risk-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .risk-table th {
-  font-weight: 600;
+  background: var(--color-bg);
   color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.risk-table tbody tr:not(.risk-table__reasons):hover td {
+  background: var(--color-bg);
+}
+
+.risk-table__days--soon {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* The matched risks as chips */
+.risk-table__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 22rem;
+}
+
+.risk-table__chips li {
+  padding: 0.0625rem var(--space-2);
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -557,21 +814,28 @@ a:hover {
 
 .risk-level {
   display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  min-width: 4.25rem;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .risk-level--high {
+  background: var(--color-error-soft);
   color: var(--color-error);
 }
 
 .risk-level--medium {
-  color: var(--color-text);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
 }
 
 .risk-level--low {
+  border-color: var(--color-border);
+  background: var(--color-surface);
   color: var(--color-text-muted);
 }
 
@@ -585,27 +849,159 @@ a:hover {
   color: var(--color-text);
 }
 
-.risk-reasons__toggle {
-  padding: 0;
+/* Show all reasons / Hide reasons (and Clear filters): a plain text button with a chevron. */
+.reasons-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
   border: none;
   background: none;
   color: var(--color-primary);
   font: inherit;
-  text-decoration: underline;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 
-.risk-reasons__toggle:hover {
+.reasons-toggle:hover {
   color: var(--color-primary-hover);
+  text-decoration: underline;
 }
 
-.risk-reasons__toggle:focus-visible {
+.reasons-toggle:focus-visible,
+.action-button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
+.reasons-toggle__chevron {
+  transition: transform 150ms ease;
+}
+
+.reasons-toggle[aria-expanded="true"] .reasons-toggle__chevron {
+  transform: rotate(180deg);
+}
+
+/* The expanded row: three white panels on the page grey. */
 .risk-table__reasons td {
+  padding: var(--space-4);
+  background: var(--color-bg);
+}
+
+.risk-detail {
+  display: grid;
+  gap: var(--space-3);
+  /* When the table scrolls sideways (small screens), the panels stay in view at its width. */
+  position: sticky;
+  left: var(--space-4);
+  max-width: calc(100cqw - 2 * var(--space-4));
+}
+
+.risk-detail__block {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.risk-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.risk-detail__heading {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-base);
+}
+
+.risk-detail__hint {
+  max-width: 40rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.risk-table__categories {
+  display: block;
+  max-width: 12rem;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+/* Show review evidence: outlined, shaded while open. */
+.action-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.action-button--outline {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.action-button--outline:hover,
+.action-button--outline[aria-expanded="true"] {
   background: var(--color-primary-soft);
+}
+
+/* Investigate: filled, with the AI sparkle; a spinner while it runs. */
+.action-button--ai {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-sidebar-bg));
+  color: var(--color-primary-contrast);
+  box-shadow: 0 2px 6px rgb(37 99 235 / 25%);
+}
+
+.action-button--ai:hover:not(:disabled) {
+  box-shadow: 0 4px 12px rgb(37 99 235 / 35%);
+}
+
+.action-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.action-button__spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-top-color: var(--color-primary-contrast);
+  border-radius: 50%;
+  animation: action-button-spin 0.8s linear infinite;
+}
+
+@keyframes action-button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-button__spinner {
+    animation: none;
+  }
+
+  .reasons-toggle__chevron {
+    transition: none;
+  }
 }
 
 .risk-reasons__list {
@@ -623,7 +1019,10 @@ a:hover {
 .risks__paging {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* --- small screens: the sidebar becomes a top bar with a menu button ------------------- */
@@ -670,11 +1069,157 @@ a:hover {
 
 /* --- OV-13: orders at risk and the risk breakdown ---------------------------------------- */
 
-.risk-card__figure {
+/* The overview's at-risk card: one compact row (title, total, level split, overdue). */
+.card.risk-card__frame {
+  padding: var(--space-3) var(--space-4);
+}
+
+.risk-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-5);
+}
+
+.risk-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.risk-card__icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--color-warning);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.risk-card__head .delivery__title {
+  margin: 0;
+}
+
+.risk-card__figure {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+/* The total is still the link to the breakdown, but reads as a figure, not a boxed button. */
+.risk-card .risk-total {
+  min-height: 0;
+  padding: 0 var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: var(--font-size-stat);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-card .risk-total::after {
+  content: "\2192";
+  margin-left: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.risk-card__levels {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--space-1);
+  max-width: 32rem;
+}
+
+.risk-card__bar {
+  display: flex;
+  gap: 2px;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-bg);
+}
+
+.risk-card__segment {
+  min-width: 2px;
+}
+
+.risk-card__segment--high {
+  background: var(--color-error);
+}
+
+.risk-card__segment--medium {
+  background: var(--color-warning);
+}
+
+.risk-card__segment--low {
+  background: #94a3b8;
+}
+
+.risk-card__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.risk-card__legend strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-card__dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: var(--space-1);
+  border-radius: 50%;
+}
+
+.risk-card__overdue {
+  margin: 0 0 0 auto;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--color-border);
+}
+
+.risk-card__overdue dt {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.risk-card__overdue dd {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrower: the title on its own line, the figures in one row below it. */
+@media (max-width: 75rem) {
+  .risk-card__head {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 40rem) {
+  .risk-card__levels {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .risk-card__overdue {
+    margin-left: auto;
+  }
 }
 
 .risk-total {
@@ -731,16 +1276,10 @@ a:hover {
 }
 
 /* DR-06: evidence from past reviews, in the expanded row below the reasons (spec §6.2). */
-.review-evidence {
-  margin-top: var(--space-3);
-}
-
 .review-evidence__panel {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
 }
 
 .review-evidence__panel > p {
@@ -799,30 +1338,19 @@ a:hover {
 
 /* DR-07: investigate and suggest an action (spec tasks/work/OV-04/DR-07/spec.md §6.2) */
 
-.investigation {
-  margin-top: var(--space-3);
-}
-
 .investigation > p,
 .investigation__result {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .investigation__result {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
 }
 
-.investigation__heading,
-.investigation__checked-heading {
+.investigation__heading {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-base);
-}
-
-.investigation__checked-heading {
-  margin-top: var(--space-3);
 }
 
 .investigation__ai {
@@ -836,8 +1364,7 @@ a:hover {
 }
 
 .investigation__limit,
-.investigation__based-on,
-.investigation__waiting {
+.investigation__based-on {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -864,24 +1391,6 @@ a:hover {
   font-weight: 600;
 }
 
-.investigation__edit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-width: 40rem;
-}
-
-.investigation__edit textarea {
-  min-height: 4rem;
-  font: inherit;
-}
-
-.investigation__buttons {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
 /* --- demand trends (OV-07) ------------------------------------------------------------- */
 
 .demand__body {
@@ -900,67 +1409,6 @@ a:hover {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
-}
-
-.demand-lists {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: var(--space-4);
-}
-
-.demand-lists > .demand__note {
-  grid-column: 1 / -1;
-}
-
-.demand-list {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-}
-
-.demand-list__title {
-  margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: 600;
-}
-
-.demand-list__items {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.demand-list__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-
-.demand-list__item a {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.demand-list__item a:hover {
-  color: var(--color-primary-hover);
-}
-
-/* The label is a word, never colour alone (intent BR103). */
-.demand-list__label {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.demand-list__figures {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .units-table summary {
@@ -1010,113 +1458,67 @@ a:hover {
   color: var(--color-text);
 }
 
-/* --- expected demand (OV-08) ----------------------------------------------------------- */
+/* --- expected demand (OV-07 and OV-08 merged) ----------------------------------------- */
 
-.outlook__estimate {
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.outlook__recent {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.outlook__uncertain {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-sm);
-  background: var(--color-warning-soft);
-  color: var(--color-warning);
-}
-
-/* Recorded: solid line in the chart colour. Estimate: dashed line in a second colour. The
-   direct labels and the line styles tell them apart without colour (intent BR116). */
-.outlook-chart {
-  --outlook-recorded: var(--chart-bar);
-  --outlook-estimate: var(--color-text-muted);
-}
-
-.outlook-chart__labels {
-  position: relative;
-  height: 1.5em;
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-}
-
-.outlook-chart__label {
-  position: absolute;
-  top: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.outlook-chart__swatch {
-  display: inline-block;
-  width: 1.25rem;
-  height: 0;
-  border-top: 2px solid var(--outlook-recorded);
-}
-
-.outlook-chart__swatch--estimate {
-  border-top: 2px dashed var(--outlook-estimate);
-}
-
-.outlook-chart__line {
-  fill: none;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.outlook-chart__line--recorded {
-  stroke: var(--outlook-recorded);
-}
-
-.outlook-chart__line--estimate {
-  stroke: var(--outlook-estimate);
-}
-
-.outlook-chart__divider {
-  stroke: var(--color-text-muted);
-  stroke-width: 1;
-}
-
-.outlook-chart__crosshair {
-  stroke: var(--chart-baseline);
-  stroke-width: 1;
-}
-
-/* OV-08: the demand agent's panel (spec tasks/work/OV-08/spec.md §6.2) */
-
-.outlook-agent {
-  margin-top: var(--space-3);
-}
-
-.outlook-agent > p,
-.outlook-agent__result {
-  margin-top: var(--space-2);
-}
-
-.outlook-agent__result {
-  padding: var(--space-3);
+.outlook-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.outlook-filters .field select {
+  width: 100%;
+  max-width: none;
+}
+
+.outlook-filters__clear {
+  justify-self: start;
+  min-height: 2.5rem;
+}
+
+.stat .stat__period {
+  min-height: 0;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+  color: var(--color-text-muted);
+}
+
+.outlook-explain {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-primary);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
-.outlook-agent__result > p {
-  margin: 0 0 var(--space-2);
+.outlook-explain > p {
+  margin: 0;
 }
 
-.outlook-agent__heading {
+.outlook-explain__heading {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-base);
+}
+
+.outlook-explain__text {
+  line-height: 1.5;
+}
+
+.outlook-explain__warning {
+  color: var(--color-warning);
+}
+
+.outlook-explain__spinner {
+  margin-right: var(--space-2);
+  vertical-align: -0.15em;
+  border-color: var(--color-border);
+  border-top-color: var(--color-primary);
 }
 
 .outlook-agent__ai {
@@ -1129,13 +1531,151 @@ a:hover {
   font-weight: normal;
 }
 
-.outlook-agent__checks-heading {
-  font-weight: 600;
+.outlook-table__wrap {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
-.outlook-agent__checks {
+.outlook-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-bg);
+}
+
+.outlook-table tbody th {
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.outlook-table tbody tr:hover > * {
+  background: var(--color-bg);
+}
+
+.outlook-table tfoot th,
+.outlook-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  border-top: 2px solid var(--color-border);
+  border-bottom: none;
+  background: var(--color-surface);
+}
+
+.outlook-confidence {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.outlook-confidence--low {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.outlook__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.outlook__empty p {
   margin: 0;
-  padding-left: var(--space-4);
+}
+
+.outlook__retry {
+  justify-self: start;
+  margin-top: var(--space-3);
+}
+
+/* On a phone, each category becomes a small card: its name, then each figure with its label. */
+@media (max-width: 40rem) {
+  /* Still a bounded frame, so 60+ category cards do not run down the whole page. */
+  .outlook-table__wrap {
+    max-height: 28rem;
+    padding: var(--space-2);
+  }
+
+  .outlook-table,
+  .outlook-table tbody,
+  .outlook-table tfoot,
+  .outlook-table tr,
+  .outlook-table th,
+  .outlook-table td {
+    display: block;
+  }
+
+  .outlook-table thead {
+    display: none;
+  }
+
+  .outlook-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .outlook-table tr + tr,
+  .outlook-table tfoot tr {
+    margin-top: var(--space-2);
+  }
+
+  .outlook-table th,
+  .outlook-table td,
+  .outlook-table tfoot th,
+  .outlook-table tfoot td {
+    position: static;
+    padding: 0;
+    border: none;
+    text-align: left;
+  }
+
+  .outlook-table th[scope="row"] {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .outlook-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  /* The tfoot, not its row: a block tfoot is only as tall as the row, so the row cannot stick. */
+  .outlook-table tfoot {
+    position: sticky;
+    bottom: calc(-1 * var(--space-2));
+    padding-bottom: var(--space-2);
+    background: var(--color-surface);
+  }
+
+  .outlook-table tfoot tr {
+    background: var(--color-bg);
+    box-shadow: 0 -4px 8px rgb(0 0 0 / 6%);
+  }
+
+  .outlook-table td.units-table__number {
+    text-align: left;
+  }
+
+  .outlook-table tfoot th,
+  .outlook-table tfoot td {
+    background: transparent;
+  }
+
+  .outlook-table tfoot td[aria-hidden="true"] {
+    display: none;
+  }
 }
 
 /* --- assistant (chat) ------------------------------------------------------------------ */
@@ -1150,39 +1690,811 @@ a:hover {
   background: var(--color-primary-hover);
 }
 
-.chat {
-  display: grid;
-  gap: var(--space-4);
-  max-width: 56rem;
+/* The assistant, ORBI: a round button at the bottom right of every page that opens a small
+   dark window above the page (features/chat/ChatWidget.tsx and ChatPanel.tsx). */
+.chat-widget {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3);
+  pointer-events: none; /* only the button and the window take clicks */
 }
 
-.chat__top {
-  display: flex;
-  flex-wrap: wrap;
+.chat-widget__toggle,
+.chat-widget__window {
+  pointer-events: auto;
+}
+
+.chat-widget__toggle {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  padding: 0;
+  border: 1px solid var(--color-orbi-logo-bg);
+  border-radius: 50%;
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+  box-shadow: 0 6px 16px rgb(16 33 63 / 30%);
+  cursor: pointer;
+}
+
+.chat-widget__toggle:hover,
+.chat-widget__toggle[aria-expanded="true"] {
+  background: var(--color-orbi-logo-bg);
+}
+
+.chat-widget__mark {
+  display: block;
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+/* Animation: the orbit turns, a ring pulses out and the button lifts on hover. Both stop
+   while the window is open, and with reduced motion. */
+.chat-widget__toggle {
+  position: relative;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.chat-widget__toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: chat-widget-pulse 2.8s ease-out infinite;
+}
+
+.chat-widget__mark svg {
+  transform-origin: 50% 50%;
+  animation: chat-widget-orbit 8s linear infinite;
+}
+
+.chat-widget__toggle:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 10px 22px rgb(16 33 63 / 35%);
+}
+
+.chat-widget__toggle:active {
+  transform: scale(0.96);
+}
+
+.chat-widget__toggle[aria-expanded="true"]::before {
+  animation: none;
+}
+
+.chat-widget__toggle[aria-expanded="true"] .chat-widget__mark svg {
+  animation-play-state: paused;
+}
+
+@keyframes chat-widget-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes chat-widget-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-widget__toggle,
+  .chat-widget__toggle::before,
+  .chat-widget__mark svg {
+    transition: none;
+    animation: none;
+  }
+
+  .chat-widget__toggle:hover,
+  .chat-widget__toggle:active {
+    transform: none;
+  }
+}
+
+.chat-widget__toggle:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.chat-widget__window {
+  display: flex;
+  width: min(27rem, calc(100vw - 2 * var(--space-5)));
+  height: min(44rem, calc(100vh - 3.75rem - 3 * var(--space-5)));
+  overflow: hidden;
+  border: 1px solid var(--color-orbi-border);
+  border-radius: 1.5rem;
+  background: var(--color-orbi-bg);
+  box-shadow: 0 12px 32px rgb(16 33 63 / 22%);
+}
+
+.chat-widget__window[hidden] {
+  display: none;
+}
+
+/* --- ORBI's window ---------------------------------------------------------------------- */
+
+.orbi {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-orbi-bg);
+  color: var(--color-orbi-text);
+  font-size: var(--font-size-sm);
+}
+
+.orbi p {
+  margin: 0;
+}
+
+.orbi button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.orbi button:focus-visible,
+.orbi summary:focus-visible {
+  outline: 2px solid var(--color-orbi-accent);
+  outline-offset: 2px;
+}
+
+.orbi__header {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__header button:focus-visible {
+  outline-color: var(--color-orbi-header-text);
+}
+
+.orbi__brand {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.chat__samples-heading {
-  margin: 0 0 var(--space-2);
-  font-weight: 600;
+.orbi__logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0.7rem;
+  border-radius: 1rem;
+  background: var(--color-orbi-logo-bg);
+  color: var(--color-orbi-header-text);
 }
 
-.chat__sample-list {
+.orbi__name-block {
+  min-width: 0;
+}
+
+.orbi__name {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.orbi__role {
+  color: var(--color-orbi-header-text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orbi__header-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
+}
+
+.orbi__status {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline: var(--space-1);
+  border-radius: 50%;
+}
+
+.orbi__status--online {
+  background: var(--color-orbi-online);
+  box-shadow: 0 0 0 3px var(--color-orbi-online-bg);
+}
+
+.orbi__status--offline {
+  background: var(--color-orbi-offline);
+  box-shadow: 0 0 0 3px var(--color-orbi-offline-bg);
+}
+
+.orbi__icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__icon-button:hover {
+  background: var(--color-orbi-logo-bg);
+}
+
+.orbi__headline {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.orbi__tagline {
+  color: var(--color-orbi-header-text-muted);
+}
+
+.orbi__body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-5);
+  overflow-y: auto;
+}
+
+.orbi__message {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.orbi__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.orbi__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0.4rem;
+  border-radius: 50%;
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__meta-name {
+  font-weight: 700;
+}
+
+.orbi__time {
+  margin-left: auto;
+  color: var(--color-orbi-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.orbi__text {
+  font-size: var(--font-size-base);
+  white-space: pre-wrap;
+}
+
+.orbi__ai {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-orbi-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-orbi-text-muted);
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+
+.orbi__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.chat__sample {
+.orbi__action {
+  display: grid;
+  justify-items: start;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--color-orbi-border);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--color-orbi-text);
+  text-align: left;
+}
+
+.orbi__action:hover {
+  border-color: var(--color-orbi-accent);
+  background: var(--color-orbi-surface);
+}
+
+.orbi__action-icon {
+  margin-bottom: 0.125rem;
+  color: var(--color-orbi-accent);
+}
+
+.orbi__action-title {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+
+.orbi__action-detail {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__log {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.orbi__log:empty {
+  display: none;
+}
+
+.orbi__message--user {
+  justify-items: end;
+}
+
+.orbi__bubble {
+  max-width: 85%;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 1.1rem 1.1rem 0.3rem 1.1rem;
+  background: var(--color-orbi-surface);
+  font-size: var(--font-size-base);
+  white-space: pre-wrap;
+}
+
+.orbi__message--user .orbi__time {
+  margin-left: 0;
+}
+
+.orbi__agents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__agent {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-orbi-border);
+  border-radius: var(--radius-sm);
+}
+
+.orbi__agent--answered {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.orbi__agent--failed {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.orbi__figures summary {
+  color: var(--color-orbi-text-muted);
+  cursor: pointer;
+}
+
+.orbi__figures dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+}
+
+.orbi__figure {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-orbi-border);
+}
+
+.orbi__figure dt {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__figure dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.orbi__thinking {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__error {
   padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
+
+.orbi__form {
+  padding: var(--space-2) var(--space-5) var(--space-4);
+}
+
+.orbi__input-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--color-orbi-surface);
+}
+
+.orbi__input-pill:focus-within {
+  border-color: var(--color-orbi-accent);
+}
+
+.orbi__input {
+  flex: 1;
+  min-width: 0;
+  max-height: 6rem;
+  padding: var(--space-2) 0;
+  border: none;
+  background: transparent;
+  color: var(--color-orbi-text);
+  font: inherit;
+  font-size: var(--font-size-base);
+  resize: none;
+}
+
+.orbi__input:focus {
+  outline: none; /* the pill shows focus */
+}
+
+.orbi__input::placeholder {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-orbi-text);
+}
+
+.orbi__send:hover:not(:disabled) {
+  color: var(--color-orbi-accent);
+}
+
+.orbi__send:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+@media (max-width: 48rem) {
+  .chat-widget {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+
+  .chat-widget__window {
+    width: calc(100vw - 2 * var(--space-4));
+    height: calc(100vh - 3.75rem - 3 * var(--space-4));
+  }
+}
+
+/* --- the overview's common period filter ----------------------------------------------- */
+
+/* A slim toolbar: the period in words, quick ranges and the two dates on one line. */
+.period-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+}
+
+.period-filter__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-right: auto;
+}
+
+.period-filter__icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.period-filter__label {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.period-filter__range {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.period-filter__quick {
+  display: inline-flex;
+  padding: 2px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.period-filter__chip {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.period-filter__chip:hover {
+  color: var(--color-text);
+}
+
+.period-filter__chip[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+}
+
+.period-filter__chip:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.period-filter .period-fields {
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.period-filter .field {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.period-filter .field input {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 40rem) {
+  .period-filter__summary {
+    flex-basis: 100%;
+  }
+
+  .period-filter__quick {
+    flex-basis: 100%;
+  }
+
+  .period-filter__chip {
+    flex: 1;
+    padding-inline: var(--space-1);
+  }
+
+  .period-filter .period-fields,
+  .period-filter .field {
+    flex: 1 1 100%;
+  }
+
+  .period-filter .field label {
+    min-width: 4.5rem;
+  }
+
+  .period-filter .field input {
+    flex: 1;
+  }
+}
+
+
+
+/* --- sign-in ------------------------------------------------------------------------------ */
+
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-4);
+}
+
+.login__card {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 24rem);
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.login__product {
+  font-weight: 600;
+}
+
+.login__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.login__form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.login__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-soft);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.login__submit {
+  width: 100%;
+}
+
+.page-header__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* --- the account menu (features/auth/UserMenu.tsx) ----------------------------------------- */
+
+.user-menu {
+  position: relative;
+}
+
+.user-menu__button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
   background: var(--color-primary-soft);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.user-menu__button:hover,
+.user-menu__button[aria-expanded="true"] {
+  border-color: var(--color-primary);
+}
+
+.user-menu__button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.user-menu__avatar,
+.user-menu__item-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.user-menu__avatar {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+/* Below the button, right-aligned with it, so it never runs off the right of the screen. */
+.user-menu__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  min-width: 13rem;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: 0 8px 24px rgb(16 33 63 / 16%);
+}
+
+.user-menu__who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.user-menu__label {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.user-menu__name {
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__menu {
+  padding-top: var(--space-1);
+}
+
+.user-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);
@@ -1190,150 +2502,15 @@ a:hover {
   cursor: pointer;
 }
 
-.chat__sample:hover {
-  border-color: var(--color-primary);
-}
-
-.chat__sample:focus-visible,
-.chat__input:focus-visible {
-  border-color: var(--color-primary);
-  outline: 2px solid var(--color-primary-soft);
-  outline-offset: 0;
-}
-
-.chat__log {
-  display: grid;
-  gap: var(--space-3);
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-.chat__log:empty {
-  display: none;
-}
-
-.chat__message {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 85%;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.chat__message--user {
-  justify-self: end;
-  border-color: var(--color-primary-soft);
+.user-menu__item:hover,
+.user-menu__item:focus-visible {
   background: var(--color-primary-soft);
+  color: var(--color-primary);
+  outline: none;
 }
 
-.chat__message--assistant {
-  justify-self: start;
-  background: var(--color-bg);
-}
-
-.chat__text {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.chat__agents {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.chat__agent {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-}
-
-.chat__agent--answered {
-  border-color: var(--color-success);
-  color: var(--color-success);
-}
-
-.chat__agent--failed {
-  border-color: var(--color-error);
-  color: var(--color-error);
-}
-
-.chat__figures {
-  font-size: var(--font-size-sm);
-}
-
-.chat__figures summary {
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.chat__figures dl {
-  display: grid;
-  gap: var(--space-1);
-  margin: var(--space-2) 0 0;
-}
-
-.chat__figure {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.chat__figure dt {
-  color: var(--color-text-muted);
-}
-
-.chat__figure dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.chat__thinking {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.chat__form {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.chat__label {
-  font-weight: 600;
-}
-
-.chat__row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.chat__input {
-  flex: 1;
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  resize: vertical;
-}
-
-.chat__hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-@media (max-width: 48rem) {
-  .chat__message {
-    max-width: 100%;
-  }
+.user-menu__item-icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
 }

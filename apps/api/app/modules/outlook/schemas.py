@@ -38,6 +38,47 @@ class Outlook(BaseModel):
     estimate: Estimate | None  # None with too few sales (BR113)
 
 
+# --- Expected demand by category (the merged overview section) ----------------------------
+
+Confidence = Literal["normal", "low"]
+
+
+class CategoryExpected(BaseModel):
+    """One category's units ordered and expected demand, worked out by the server."""
+
+    key: str  # the stored category name, or "uncategorised"
+    name: str  # the English name when there is one, else the stored name, else "Uncategorised"
+    units_ordered: int  # the 28 days ending on D
+    expected: int  # D+1 … D+28, by the standard method on this category's own 56 days
+    percent: float  # expected / the total expected × 100, one decimal (0 when the total is 0)
+    confidence: Confidence  # "low" with fewer than 20 units in the 56 days ending on D
+    history_units: int  # the 56 days ending on D
+
+
+class CategoryOption(BaseModel):
+    key: str
+    name: str
+
+
+class CategoryForecast(BaseModel):
+    """``GET /api/demand/outlook/categories``: what the page, the agent and the chatbot show."""
+
+    data_date: date
+    ordered_period: DateRange  # D−27 … D: the units ordered
+    period: DateRange  # D+1 … D+28: the expected demand
+    method: str
+    method_label: str
+    customer_state: str | None  # the filters applied; None is all
+    category: str | None
+    units_ordered: int  # the sum of the categories' units ordered
+    expected: int  # the sum of the categories' expected demand
+    low_confidence_units: int  # the rule: fewer than this many units in the 56 days
+    categories: list[CategoryExpected]  # highest expected demand first
+    # The filter choices: every customer state and category with units in the 56 days.
+    customer_states: list[str]
+    category_options: list[CategoryOption]
+
+
 # --- The demand agent (spec §6.1 `DemandAgentResult`; T9) ---------------------------------
 
 
@@ -50,23 +91,18 @@ class AgentFigure(BaseModel):
     display: str
 
 
-class StandardChoice(BaseModel):
-    """The standard method and its error on the choosing test dates (spec §7.3)."""
-
-    method: str
-    choosing_error_percent: float | None  # None with fewer than 4 test dates (plan §21 OQ-10)
-
-
 class DemandAgentResult(BaseModel):
-    """``POST /api/demand/outlook/agent`` (spec §6.1).
+    """``POST /api/demand/outlook/agent``: the numbers and the agent's explanation of them.
 
-    ``ready``: every field is filled. ``no_better_estimate``: ``standard`` and ``checks``
-    only. ``no_estimate``: every field but ``status`` is null or empty.
+    ``forecast`` is always given: the same ``CategoryForecast`` as the GET, worked out by the
+    server, never by the AI. ``ready``: the explanation passed every check. ``no_explanation``:
+    it failed a check or a limit was reached. ``unavailable``: the AI could not be reached or
+    gave no usable answer. ``too_few_sales``: fewer than 20 units in the 56 days for these
+    filters, so the AI was not asked. Only ``ready`` has an explanation.
     """
 
-    status: Literal["ready", "no_better_estimate", "no_estimate"]
-    standard: StandardChoice | None
-    estimate: Estimate | None  # the chosen method, worked out by forecast.py (plan §18 #10)
+    status: Literal["ready", "no_explanation", "unavailable", "too_few_sales"]
+    forecast: CategoryForecast
     explanation: str | None  # the AI's text, with {key} placeholders
     explanation_text: str | None  # each {key} replaced by its figure's display, by the server
     figures: list[AgentFigure] | None

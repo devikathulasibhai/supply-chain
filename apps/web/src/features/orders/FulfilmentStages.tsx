@@ -11,8 +11,6 @@ import {
 // Wording decided in intent OV-02 §14 (OQ-09, OQ-11) and spec OV-02 §13 (OQ-S1).
 const HEADING = "Fulfilment status";
 const UNAVAILABLE = "Fulfilment status is not available right now.";
-const NOTE =
-  "Olist does not record when an order was cancelled, so cancelled and unavailable orders are counted as Cancelled by their status.";
 
 const STAGE_KEYS = Object.keys(STAGE_LABELS) as StageKey[];
 
@@ -105,7 +103,6 @@ export default function FulfilmentStages({ period }: FulfilmentStagesProps) {
             </div>
           ))}
         </dl>
-        {data !== null && <p className="fulfilment__note">{NOTE}</p>}
       </div>
     </section>
   );

@@ -87,6 +87,40 @@ def _load_table(conn: sqlite3.Connection, csv_path: Path, table: Table) -> int:
     return count
 
 
+# The geolocation CSV repeats each zip prefix about fifty times with slightly different points
+# (1,000,163 rows for 19,015 prefixes). Nothing in the app reads it, so it is kept compact: one
+# row per prefix, with the average point and the most common city and state.
+GEOLOCATION = "olist_geolocation"
+_COMPACT_GEOLOCATION = """
+INSERT INTO "{new}"
+SELECT a.geolocation_zip_code_prefix, a.lat, a.lng, c.geolocation_city, c.geolocation_state
+  FROM (SELECT geolocation_zip_code_prefix, AVG(geolocation_lat) AS lat, AVG(geolocation_lng) AS lng
+          FROM "{old}" GROUP BY geolocation_zip_code_prefix) a
+  JOIN (SELECT geolocation_zip_code_prefix, geolocation_city, geolocation_state,
+               ROW_NUMBER() OVER (PARTITION BY geolocation_zip_code_prefix
+                                  ORDER BY COUNT(*) DESC, geolocation_city, geolocation_state) AS rank
+          FROM "{old}" GROUP BY geolocation_zip_code_prefix, geolocation_city, geolocation_state) c
+    ON c.geolocation_zip_code_prefix = a.geolocation_zip_code_prefix AND c.rank = 1
+ ORDER BY a.geolocation_zip_code_prefix
+"""
+
+
+def compact_geolocation(conn: sqlite3.Connection) -> int:
+    """Replace the geolocation table with one row per zip prefix; returns its rows.
+
+    Run inside a transaction. The table keeps its name, columns and index.
+    """
+    table = next(t for t in TABLES if t.name == GEOLOCATION)
+    staging = Table(name=GEOLOCATION + "_compact", csv_file=table.csv_file, columns=table.columns)
+    conn.execute(f'DROP TABLE IF EXISTS "{staging.name}"')
+    _create_table(conn, staging)
+    conn.execute(_COMPACT_GEOLOCATION.format(new=staging.name, old=GEOLOCATION))
+    conn.execute(f'DROP TABLE "{GEOLOCATION}"')
+    conn.execute(f'ALTER TABLE "{staging.name}" RENAME TO "{GEOLOCATION}"')
+    _create_indexes(conn, table)
+    return conn.execute(f'SELECT COUNT(*) FROM "{GEOLOCATION}"').fetchone()[0]
+
+
 def import_olist(raw_dir: Path, db_path: Path) -> ImportResult:
     """Rebuild ``db_path`` from the CSVs in ``raw_dir``."""
     result = ImportResult(loaded={}, missing=[])
@@ -106,6 +140,9 @@ def import_olist(raw_dir: Path, db_path: Path) -> ImportResult:
         for table in present:
             with conn:
                 result.loaded[table.name] = _load_table(conn, raw_dir / table.csv_file, table)
+                if table.name == GEOLOCATION:
+                    result.loaded[table.name] = compact_geolocation(conn)
+        conn.execute("VACUUM")  # the dropped full geolocation table leaves free pages behind
     except BaseException:
         conn.close()
         tmp_path.unlink(missing_ok=True)
