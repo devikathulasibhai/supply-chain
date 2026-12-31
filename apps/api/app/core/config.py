@@ -44,8 +44,8 @@ def openai_embedding_model() -> str:
 
 
 def review_index_path() -> Path:
-    """The review index file, kept apart from the imported database. Override with REVIEW_INDEX_PATH."""
-    return Path(os.environ.get("REVIEW_INDEX_PATH", REPO_ROOT / "data" / "review-index.db"))
+    """The review documents folder (RAG), kept apart from the imported database. Override with REVIEW_INDEX_PATH."""
+    return Path(os.environ.get("REVIEW_INDEX_PATH", REPO_ROOT / "data" / "review-documents"))
 
 
 # DR-07 (spec tasks/work/OV-04/DR-07/spec.md §6.3).

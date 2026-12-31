@@ -3,6 +3,7 @@
 Every OpenAI call here goes to a fake client; no test calls the real API.
 """
 
+import shutil
 import sqlite3
 from datetime import date
 
@@ -81,10 +82,10 @@ def test_embedding_model_comes_from_the_environment(monkeypatch):
 
 def test_review_index_path_is_a_separate_file_beside_the_database(monkeypatch, tmp_path):
     monkeypatch.delenv("REVIEW_INDEX_PATH", raising=False)
-    assert config.review_index_path() == config.REPO_ROOT / "data" / "review-index.db"
+    assert config.review_index_path() == config.REPO_ROOT / "data" / "review-documents"
     assert config.review_index_path() != config.database_path()
-    monkeypatch.setenv("REVIEW_INDEX_PATH", str(tmp_path / "x.db"))
-    assert config.review_index_path() == tmp_path / "x.db"
+    monkeypatch.setenv("REVIEW_INDEX_PATH", str(tmp_path / "docs"))
+    assert config.review_index_path() == tmp_path / "docs"
 
 
 # --- T2: screening (spec §7 step 1; intent BR73; AC-79) ------------------------------
@@ -357,9 +358,9 @@ def index_file(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
 
     def make(positions, model="text-embedding-3-small"):
-        path = tmp_path / "review-index.db"
+        path = tmp_path / "review-documents"
         if path.exists():
-            path.unlink()
+            shutil.rmtree(path)
         review_index.write_index(path, model=model, dimensions=EMBEDDING_DIMENSIONS, as_of=D,
                                  screening_version="1", built_at="t",
                                  vectors=[(rid, unit(pos)) for rid, pos in positions.items()])
@@ -521,7 +522,7 @@ def test_oq12_asking_twice_calls_the_ai_once_and_a_replaced_file_is_asked_again(
     assert len(client.chat_calls) == 1
     import os
 
-    os.utime(index_file({f"r{i}": i for i in range(3)}), ns=(5, 5))  # a new index file state
+    os.utime(index_file({f"r{i}": i for i in range(3)}) / "manifest.json", ns=(5, 5))  # a new folder state
     run(db, client)
     assert len(client.chat_calls) == 2
 
@@ -715,6 +716,11 @@ def test_spec_6_5_one_info_line_per_request_without_text_or_ids(build, open_db, 
 
 
 def _digest(path):
+    if path.is_dir():  # the review documents folder: every file, by name
+        digest = hashlib.sha256()
+        for file in sorted(p for p in path.rglob("*") if p.is_file()):
+            digest.update(str(file.relative_to(path)).encode() + b"\0" + file.read_bytes())
+        return digest.hexdigest()
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 

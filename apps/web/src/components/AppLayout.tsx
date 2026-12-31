@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { useAuth } from "../features/auth/AuthContext.ts";
 
 interface NavItem {
   label: string;
@@ -27,6 +28,8 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
   const navId = useId();
   // Only matters on small screens, where the menu collapses behind the button (app.css).
   const [menuOpen, setMenuOpen] = useState(false);
+  // Only set while sign-in is on (features/auth/AuthGate.tsx).
+  const auth = useAuth();
 
   return (
     <div className="app-shell">
@@ -75,6 +78,14 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
       <div className="main">
         <header className="page-header">
           <h2 className="page-header__title">{title}</h2>
+          {auth && (
+            <div className="page-header__user">
+              <span>Signed in as {auth.username}</span>
+              <button type="button" className="button" onClick={auth.signOut}>
+                Sign out
+              </button>
+            </div>
+          )}
         </header>
         <main className="page-content">{children}</main>
       </div>

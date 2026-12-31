@@ -1348,3 +1348,60 @@ a:hover {
 }
 
 
+
+/* --- sign-in ------------------------------------------------------------------------------ */
+
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-4);
+}
+
+.login__card {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 24rem);
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.login__product {
+  font-weight: 600;
+}
+
+.login__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.login__form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.login__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-soft);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.login__submit {
+  width: 100%;
+}
+
+.page-header__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
