@@ -65,6 +65,11 @@ def decimal_figure(key: str, label: str, value: float | None, unit: str = "") ->
     return Figure(key, label, rounded, f"{shown} {unit}".strip())
 
 
+def units_figure(key: str, label: str, value: int, unit: str) -> Figure:
+    """A whole number shown with its unit, such as "1 unit" or "9 days" ("unit" / "day")."""
+    return Figure(key, label, value, f"{count(value)} {unit if value == 1 else unit + 's'}", "count")
+
+
 def text_figure(key: str, label: str, value: str | None) -> Figure:
     return Figure(key, label, value, value if value is not None else NOT_AVAILABLE)
 
@@ -91,15 +96,26 @@ def check_text(text: str, figures: dict[str, Figure]) -> str | None:
     return None
 
 
+_REPEATED_UNIT = re.compile(r"\b(unit|day)(s?)\s+\1s?\b")
+_ONE_PLURAL = re.compile(r"(?<![\d.,])1 (unit|day)s\b")
+
+
+def tidy(text: str) -> str:
+    """A unit word the AI wrote after a figure that already shows it is dropped ("4 days days"
+    reads "4 days"), and "1 units" reads "1 unit". No number is touched."""
+    return _ONE_PLURAL.sub(r"1 \1", _REPEATED_UNIT.sub(lambda m: m.group(1) + m.group(2), text))
+
+
 def fill(text: str, figures: dict[str, Figure]) -> str:
     """``text`` with each placeholder replaced by its figure's display text (check first).
 
-    A display text already holds its unit, so a "%" the AI wrote after a percentage is dropped.
+    A display text already holds its unit, so a "%" the AI wrote after a percentage is dropped,
+    and so is a repeated unit word (``tidy``).
     """
     def display(match: re.Match[str]) -> str:
         return figures[match.group(1)].display  # it already ends in "%" for a percentage
 
-    return _FILL.sub(display, text)
+    return tidy(_FILL.sub(display, text))
 
 
 def cited(text: str, figures: dict[str, Figure]) -> list[Figure]:

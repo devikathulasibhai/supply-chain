@@ -1,5 +1,6 @@
 import os
 import re
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -85,3 +86,39 @@ def weaviate_collection() -> str | None:
     """
     name = (os.environ.get("WEAVIATE_COLLECTION") or "").strip() or DEFAULT_WEAVIATE_COLLECTION
     return name if _COLLECTION_NAME.fullmatch(name) else None
+
+
+# Inventory (feature 3.3): every limit the stock statuses and suggestions use, in one place.
+# Each can be overridden with INVENTORY_<NAME> in the environment, e.g. INVENTORY_OVERSTOCK_DAYS=120.
+# docs/inventory-assumptions.md explains each one.
+@dataclass(frozen=True)
+class InventoryLimits:
+    cover_days: int = 30  # the quantity covers the lead time plus this many days of demand
+    lookahead_days: int = 30  # Future risk: stock falls below the reorder point within this many days
+    overstock_days: int = 90  # Overstocked: more than this many days of stock left
+    safety_factor: float = 1.65  # safety stock = factor x spread x sqrt(lead time): about 95%
+    spread_days: int = 28  # the days of sales the spread (standard deviation) is taken over
+    min_history_days: int = 28  # fewer recorded days before the data date: no demand history
+    min_lead_days: int = 2  # the lead time is kept between these two
+    max_lead_days: int = 14
+    order_soon_days: int = 7  # "this week": Order soon with an order-by date within this many days
+    page_size: int = 25  # positions per page of the inventory list
+
+
+def inventory_limits() -> InventoryLimits:
+    """The inventory limits, with any valid INVENTORY_<NAME> override from the environment."""
+    values = {}
+    for item in fields(InventoryLimits):
+        raw = (os.environ.get(f"INVENTORY_{item.name.upper()}") or "").strip()
+        if not raw:
+            continue
+        try:
+            value = float(raw) if item.type in (float, "float") else int(raw)
+        except ValueError:
+            continue
+        if value > 0:
+            values[item.name] = value
+    limits = InventoryLimits(**values)
+    if limits.min_lead_days > limits.max_lead_days:
+        return InventoryLimits()
+    return limits

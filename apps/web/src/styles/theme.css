@@ -30,6 +30,13 @@
   --color-warning-soft: #fdf1e3;
   --color-error: #b42318;
   --color-error-soft: #fdecea;
+  /* Inventory statuses that are neither good nor bad: future risk and overstocked */
+  --color-risk: #6d28d9; /* 6.1:1 on its soft background */
+  --color-risk-soft: #f1ebfd;
+  --color-overstock: #0e6377; /* 6.0:1 on its soft background */
+  --color-healthy: #166534; /* 6.4:1 on the success soft background */
+  --color-overstock-soft: #e3f4f8;
+  --color-neutral-soft: #eef0f4;
 
   /* ORBI, the assistant's chat window: a navy header over a white body. */
   --color-orbi-header-bg: var(--color-sidebar-bg); /* rgb(16 33 63) */

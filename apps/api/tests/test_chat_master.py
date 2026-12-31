@@ -72,7 +72,7 @@ def test_the_route_prompt_names_the_data_date_this_month_and_only_the_agents_bui
     assert "2026-06-30 (Tuesday)" in prompt and "from 2026-06-01 to 2026-06-30" in prompt
     for name in AGENTS:
         assert f"- {name}:" in prompt
-    assert "suppliers and purchase orders" in prompt  # listed as not available
+    assert "placing, approving or sending purchase orders" in prompt  # listed as not available
 
 
 def test_one_agent_needs_no_compose_call(factory):

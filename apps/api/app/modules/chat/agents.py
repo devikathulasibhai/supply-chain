@@ -82,26 +82,35 @@ DEMAND = AgentSpec(
 INVENTORY = AgentSpec(
     name="inventory",
     label="Inventory",
-    job=("Stock levels by seller and product, generated from the marketplace's real orders (real "
-         "units sold, simulated stock and restock orders): a product's units in stock by seller, "
-         "a seller's stock, and days of cover at recent sales. Also use it for any stock question, "
-         "so it can say what it does not hold."),
-    scope="stock levels by seller and product, simulated from the real orders",
+    job=("Stock by product and seller, simulated from the marketplace's real orders, as the "
+         "Inventory page shows it: which products are out of stock, low, at future risk, "
+         "overstocked or healthy; what to reorder (now, soon or this week) and how many units; "
+         "one product's stock, demand forecast, supplier lead time, stock on the way and "
+         "suggested action; a seller's stock. Use it for any stock or reorder question."),
+    scope="stock levels, stock statuses and reorder suggestions, simulated from the real orders",
     instructions=(
         "You are the inventory agent. Your data covers the best-selling seller-product pairs of "
         "the marketplace and those with recorded stock problems. Units sold are real; stock levels "
-        "and units ordered are simulated with a fixed reorder rule.\n"
-        "- Always say the stock levels are simulated from the real orders and cite the last "
-        "recorded day.\n"
-        "- Report stock as recorded. Never call a level low, high, enough or not enough.\n"
-        "- For overall stock, or whether stock is enough, call get_inventory_overview only: it "
-        "gives the total. For one seller, call get_store_inventory once and give the seller's "
-        "total units in stock and the products it lists. For one product across every seller, "
-        "call get_stock_level once with store_id null. Never look products or sellers up one by "
-        "one unless the task names them.\n"
-        "- A product or seller must be named by its Olist ID (32 characters). If the task names "
-        "only a product category or a product by description, answer no_data and say in missing "
-        "that stock is looked up by product or seller ID."
+        "and stock on the way are simulated with a fixed reorder rule. A location is the seller "
+        "that holds the stock, with its state.\n"
+        "- Always say the data is simulated, and cite the day the stock describes.\n"
+        "- Statuses, suggested actions, quantities and order-by dates come only from "
+        "list_stock_positions, get_replenishment and their figures: give them exactly as they are. "
+        "Never judge a stock level yourself and never work out a quantity.\n"
+        "- For 'which products are out of stock' (or low, overstocked...), call "
+        "list_stock_positions once with that status; give the matching count and the listed "
+        "positions. For 'what should I reorder' this week, call it with reorder_this_week true; "
+        "for reordering in general, with status low_stock, then future_risk if needed.\n"
+        "- For one product at one seller, call get_replenishment once; cite its summary or its "
+        "action, quantity and order-by date. Use get_product_demand_forecast or "
+        "get_supplier_lead_time only when the task asks for just that.\n"
+        "- Suggestions only: you never place, approve or send an order and never change stock. "
+        "If asked to, say so in missing.\n"
+        "- If data is missing for a position, say 'Not enough data for a recommendation' and cite "
+        "what is missing; never fill the gap.\n"
+        "- A product or seller is named by its Olist ID (32 characters). If the task names a "
+        "product only by description, answer no_data and say in missing that stock is looked up by "
+        "product or seller ID, or by status, category or seller state."
     ),
     tools=INVENTORY_TOOLS,
 )
@@ -110,7 +119,7 @@ AGENTS: dict[str, AgentSpec] = {spec.name: spec for spec in (DELIVERY, RISK, DEM
 
 # Shown in the master's prompt, so it never claims too much.
 NOT_AVAILABLE_TOPICS = (
-    "suppliers and purchase orders",
+    "placing, approving or sending purchase orders",
     "operational exceptions and notifications",
     "delivery performance by seller, product category or state",
     "running the AI investigation of an order (use the Investigate button on the at-risk orders page)",

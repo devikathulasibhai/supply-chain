@@ -1,6 +1,7 @@
 import AppLayout from "./components/AppLayout.tsx";
 import AtRiskOrdersPage from "./pages/AtRiskOrdersPage.tsx";
 import CategoryDemandPage from "./pages/CategoryDemandPage.tsx";
+import InventoryPage from "./pages/InventoryPage.tsx";
 import OverviewPage from "./pages/OverviewPage.tsx";
 import RisksPage from "./pages/RisksPage.tsx";
 
@@ -40,6 +41,15 @@ export default function App() {
     return (
       <AppLayout title="At-risk orders">
         <AtRiskOrdersPage />
+      </AppLayout>
+    );
+  }
+
+  // Feature 3.3: stock by product and location, its statuses and reorder suggestions.
+  if (path === "/inventory" || path === "/inventory/") {
+    return (
+      <AppLayout title="Inventory">
+        <InventoryPage />
       </AppLayout>
     );
   }

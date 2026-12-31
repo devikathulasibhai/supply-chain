@@ -15,7 +15,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Orders" },
   { label: "Products" },
   { label: "Sellers" },
-  { label: "Inventory" },
+  { label: "Inventory", href: "/inventory" },
 ];
 
 interface AppLayoutProps {
