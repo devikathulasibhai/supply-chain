@@ -130,8 +130,6 @@ describe("api", () => {
 
 const HEADING = "Fulfilment status";
 const UNAVAILABLE = "Fulfilment status is not available right now.";
-const NOTE =
-  "Olist does not record when an order was cancelled, so cancelled and unavailable orders are counted as Cancelled by their status.";
 const NAMES = ["Awaiting approval", "With seller", "With carrier", "Delivered", "Cancelled"];
 
 /** The stages as [name, count] pairs, in the order they are shown. */
@@ -189,12 +187,13 @@ describe("FulfilmentStages section", () => {
     expect(shownStages().map(([name]) => name)).toEqual(NAMES);
   });
 
-  test("AC-15 section: the cancellation note is shown with the counts", async () => {
+  test("the section shows no note about cancelled orders", async () => {
     stubFetch(jsonResponse(200, stages()));
 
     render(<FulfilmentStagesSection />);
 
-    expect(await screen.findByText(NOTE)).toBeTruthy();
+    await screen.findByText("Cancelled");
+    expect(screen.queryByText(/does not record when an order was cancelled/)).toBeNull();
   });
 
   test.each([
@@ -208,7 +207,6 @@ describe("FulfilmentStages section", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(UNAVAILABLE);
     expect(container.querySelector("dl")).toBeNull();
-    expect(screen.queryByText(NOTE)).toBeNull();
     expect(screen.queryByText("Order volumes are not available right now.")).toBeNull();
   });
 

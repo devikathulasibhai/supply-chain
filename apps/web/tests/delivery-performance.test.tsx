@@ -155,9 +155,8 @@ describe("api", () => {
 
 const HEADING = "Delivery performance";
 const UNAVAILABLE = "Delivery performance is not available right now.";
-const OVERDUE_NOTE = "Overdue includes every open order past its promised date, whatever the period.";
-const NO_OUTCOME_NOTE =
-  "No outcome recorded: open orders more than 45 days past their promised date. Olist has no later record of them.";
+/** The two notes the section no longer shows. */
+const REMOVED_NOTES = /whatever the period|Olist has no later record/;
 
 /** The group with this sub-heading. */
 function group(name: string): HTMLElement {
@@ -221,12 +220,13 @@ describe("DeliveryPerformance section", () => {
     expect(document.querySelectorAll("svg, img, [style*='color']")).toHaveLength(0);
   });
 
-  test("AC-25 section: the statement that overdue ignores the period is shown", async () => {
+  test("the open-order figures have no notes under them", async () => {
     stubFetch(jsonResponse(200, delivery()));
 
     render(<DeliveryPerformanceSection />);
 
-    expect(within(await screen.findByRole("group", { name: "Open orders" })).getByText(OVERDUE_NOTE)).toBeTruthy();
+    await waitFor(() => expect(figures("Open orders")).toHaveLength(2));
+    expect(screen.queryByText(REMOVED_NOTES)).toBeNull();
   });
 
   test("AC-26 section: 'No deliveries yet', never 0%", async () => {
@@ -248,22 +248,13 @@ describe("DeliveryPerformance section", () => {
     ]);
   });
 
-  test("AC-27 section: 'No outcome recorded' with its explanation, not added to Overdue", async () => {
+  test("AC-27 section: 'No outcome recorded' is not added to Overdue", async () => {
     stubFetch(jsonResponse(200, delivery()));
 
     render(<DeliveryPerformanceSection />);
 
     await waitFor(() => expect(figures("Open orders")[1]).toEqual(["No outcome recorded", "1,733"]));
     expect(figures("Open orders")[0]).toEqual(["Overdue", "4"]);
-    expect(within(group("Open orders")).getByText(NO_OUTCOME_NOTE)).toBeTruthy();
-  });
-
-  test("AC-27 section: the explanation takes its limit from no_outcome_after_days", async () => {
-    stubFetch(jsonResponse(200, delivery({ open: { ...delivery().open, no_outcome_after_days: 60 } })));
-
-    render(<DeliveryPerformanceSection />);
-
-    expect(await screen.findByText(NO_OUTCOME_NOTE.replace("45", "60"))).toBeTruthy();
   });
 
   test.each([
@@ -278,7 +269,7 @@ describe("DeliveryPerformance section", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(UNAVAILABLE);
     expect(container.querySelector("dl")).toBeNull();
-    expect(screen.queryByText(OVERDUE_NOTE)).toBeNull();
+    expect(screen.queryByText(REMOVED_NOTES)).toBeNull();
     expect(screen.queryByText("Order volumes are not available right now.")).toBeNull();
     expect(container.querySelector("section")!.getAttribute("aria-busy")).toBe("false");
   });
@@ -311,7 +302,7 @@ describe("DeliveryPerformance section", () => {
     expect(container.querySelector("section")!.getAttribute("aria-busy")).toBe("true");
     expect(figures("Delivered orders").map(([, value]) => value)).toEqual(["", "", ""]);
     expect(figures("Open orders").map(([, value]) => value)).toEqual(["", ""]);
-    expect(screen.queryByText(OVERDUE_NOTE)).toBeNull();
+    expect(screen.queryByText(REMOVED_NOTES)).toBeNull();
     await act(async () => pending.resolve(jsonResponse(200, delivery())));
     expect(container.querySelector("section")!.getAttribute("aria-busy")).toBe("false");
     expect(figures("Delivered orders")[0][1]).toBe("5,947");

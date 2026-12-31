@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { useAuth } from "../features/auth/AuthContext.ts";
+import UserMenu from "../features/auth/UserMenu.tsx";
 import ChatWidget from "../features/chat/ChatWidget.tsx";
 
 interface NavItem {
@@ -83,10 +84,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
           <h2 className="page-header__title">{title}</h2>
           {auth && (
             <div className="page-header__user">
-              <span>Signed in as {auth.username}</span>
-              <button type="button" className="button" onClick={auth.signOut}>
-                Sign out
-              </button>
+              <UserMenu auth={auth} />
             </div>
           )}
         </header>

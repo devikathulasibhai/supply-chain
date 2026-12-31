@@ -1,9 +1,10 @@
 // Sign-in: the gate, the login page and signing out (apps/api/app/modules/auth/router.py).
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import AppLayout from "../src/components/AppLayout.tsx";
 import { fetchSession, login } from "../src/features/auth/api.ts";
 import AuthGate from "../src/features/auth/AuthGate.tsx";
+import UserMenu from "../src/features/auth/UserMenu.tsx";
 
 afterEach(() => {
   cleanup();
@@ -65,11 +66,12 @@ describe("auth api", () => {
 });
 
 describe("AuthGate", () => {
-  test("with sign-in off the app is shown straight away, without a Sign out button", async () => {
+  test("with sign-in off the app is shown straight away, without an account menu", async () => {
     stubFetch(() => json({ enabled: false, username: null }));
     renderGate();
     expect(await screen.findByText("Dashboard content")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Account menu/ })).toBeNull();
+    expect(screen.queryByText(/Sign out/)).toBeNull();
   });
 
   test("signed out: only the sign-in page is shown, not the app", async () => {
@@ -81,7 +83,7 @@ describe("AuthGate", () => {
     expect(field("Password").autocomplete).toBe("current-password");
   });
 
-  test("a valid sign-in shows the app with the user and a Sign out button", async () => {
+  test("a valid sign-in shows the app with the account menu", async () => {
     stubFetch((url) => (url === "/api/auth/login" ? json(SIGNED_IN) : json(SIGNED_OUT)));
     renderGate();
     await screen.findByRole("heading", { name: "Sign in" });
@@ -89,8 +91,7 @@ describe("AuthGate", () => {
     fillAndSubmit("  planner ", "correct");
 
     expect(await screen.findByText("Dashboard content")).toBeTruthy();
-    expect(screen.getByText("Signed in as planner")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Account menu for planner" })).toBeTruthy();
   });
 
   test("the username is sent trimmed", async () => {
@@ -142,7 +143,8 @@ describe("AuthGate", () => {
   test("signing out calls the server and returns to the sign-in page", async () => {
     const mock = stubFetch((url) => (url === "/api/auth/logout" ? new Response(null, { status: 204 }) : json(SIGNED_IN)));
     renderGate();
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu for planner" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(screen.queryByText("Dashboard content")).toBeNull();
     expect(mock.mock.calls.some(([url, init]) => String(url) === "/api/auth/logout" && init?.method === "POST")).toBe(true);
@@ -159,5 +161,84 @@ describe("AuthGate", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("The app cannot reach the server right now.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("Dashboard content")).toBeTruthy());
+  });
+});
+
+describe("UserMenu", () => {
+  function renderMenu(signOut = vi.fn()) {
+    render(
+      <div>
+        <p>Outside</p>
+        <UserMenu auth={{ username: "planner", signOut }} />
+      </div>,
+    );
+    return { signOut, button: screen.getByRole("button", { name: "Account menu for planner" }) };
+  }
+
+  test("a round profile button that says it opens a menu; the menu is closed at first", () => {
+    const { button } = renderMenu();
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  test("a click opens the menu with the user, then Sign out, focused; a second click closes it", () => {
+    const { button } = renderMenu();
+    fireEvent.click(button);
+    const menu = screen.getByRole("menu", { name: "Account" });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(button.getAttribute("aria-controls")).toBe(menu.id);
+    expect(screen.getByText("Signed in as").nextElementSibling?.textContent).toBe("planner");
+    const item = within(menu).getByRole("menuitem", { name: "Sign out" });
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
+    expect(document.activeElement).toBe(item);
+    // No email is shown: the session has none.
+    expect(screen.queryByText(/@/)).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("Esc closes the menu and returns focus to the button", () => {
+    const { button } = renderMenu();
+    fireEvent.click(button);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Sign out" }), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  test("a press outside closes the menu; a press inside does not", () => {
+    const { button } = renderMenu();
+    fireEvent.click(button);
+    fireEvent.pointerDown(screen.getByText("Signed in as"));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByText("Outside"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  test("Arrow Down on the button opens the menu; Tab closes it", () => {
+    const { button } = renderMenu();
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    const item = screen.getByRole("menuitem", { name: "Sign out" });
+    expect(document.activeElement).toBe(item);
+    fireEvent.keyDown(item, { key: "Tab" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  test("Sign out closes the menu and calls the existing sign-out once", () => {
+    const { signOut, button } = renderMenu();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  test("there is one place to sign out: no separate Sign out button in the header", async () => {
+    stubFetch(() => json(SIGNED_IN));
+    renderGate();
+    await screen.findByText("Dashboard content");
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByText(/Sign out/)).toBeNull();
   });
 });
