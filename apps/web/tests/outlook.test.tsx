@@ -1,23 +1,17 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
-  fetchOutlook,
-  formatAccuracyLine,
-  formatAgentLine,
-  formatEstimateLine,
-  formatOutlookDay,
-  formatPercent,
-  formatRecentLine,
+  NO_FILTERS,
   OutlookError,
-  runDemandAgent,
-  type DailyUnits,
+  explainExpectedDemand,
+  fetchCategoryForecast,
+  filterQuery,
+  formatShare,
+  type CategoryExpected,
+  type CategoryForecast,
   type DemandAgentResult,
-  type Estimate,
-  type Outlook,
 } from "../src/features/outlook/api.ts";
-import ExpectedDemand from "../src/features/outlook/ExpectedDemand.tsx";
-import OutlookChart from "../src/features/outlook/OutlookChart.tsx";
-import OutlookTable from "../src/features/outlook/OutlookTable.tsx";
+import ExpectedDemand, { MESSAGES } from "../src/features/outlook/ExpectedDemand.tsx";
 import OverviewPage from "../src/pages/OverviewPage.tsx";
 
 afterEach(() => {
@@ -27,52 +21,60 @@ afterEach(() => {
 
 // --- fixtures ---------------------------------------------------------------------------
 
-function days(start: string, count: number, units: (index: number) => number): DailyUnits[] {
-  const first = Date.parse(`${start}T00:00:00Z`);
-  return Array.from({ length: count }, (_, index) => ({
-    date: new Date(first + index * 86_400_000).toISOString().slice(0, 10),
-    units: units(index),
-  }));
+function row(key: string, name: string, units: number, expected: number, percent: number, low = false): CategoryExpected {
+  return {
+    key,
+    name,
+    units_ordered: units,
+    expected,
+    percent,
+    confidence: low ? "low" : "normal",
+    history_units: low ? 12 : units * 2,
+  };
 }
 
-/** 56 recorded days, 6 May–30 June 2018: 230 a day, then 240 a day in the last 28 (6,720). */
-const RECORDED = days("2018-05-06", 56, (index) => (index < 28 ? 230 : 240));
-/** 28 estimated days, 1–28 July 2018: 241 a day, 6,748 in all. */
-const EXPECTED = days("2018-07-01", 28, () => 241);
+/** Three categories, highest expected first: 600 + 300 + 100 = 1,000 expected, 50 + 30 + 20 = 100 %. */
+const ROWS = [
+  row("beleza_saude", "health_beauty", 580, 600, 60.0),
+  row("moveis_decoracao", "furniture_decor", 310, 300, 30.0),
+  row("uncategorised", "Uncategorised", 8, 100, 10.0, true),
+];
 
-function estimate(overrides: Partial<Estimate> = {}): Estimate {
+function forecast(overrides: Partial<CategoryForecast> = {}): CategoryForecast {
+  const categories = overrides.categories ?? ROWS;
   return {
+    data_date: "2026-06-30",
+    ordered_period: { start: "2026-06-03", end: "2026-06-30" },
+    period: { start: "2026-07-01", end: "2026-07-28" },
     method: "recent_average",
     method_label: "Recent average",
-    total: 6_748,
-    low: 5_392,
-    high: 10_369,
-    accuracy: { average_error_percent: 16.0, ranges_held: 27, tests: 33 },
-    uncertain: false,
+    customer_state: null,
+    category: null,
+    units_ordered: categories.reduce((sum, r) => sum + r.units_ordered, 0),
+    expected: categories.reduce((sum, r) => sum + r.expected, 0),
+    low_confidence_units: 20,
+    categories,
+    customer_states: ["RJ", "SP"],
+    category_options: [
+      { key: "moveis_decoracao", name: "furniture_decor" },
+      { key: "beleza_saude", name: "health_beauty" },
+      { key: "uncategorised", name: "Uncategorised" },
+    ],
     ...overrides,
   };
 }
 
-function outlook(overrides: Partial<Outlook> = {}): Outlook {
+function agent(overrides: Partial<DemandAgentResult> = {}): DemandAgentResult {
   return {
-    data_date: "2018-06-30",
-    period: { start: "2018-07-01", end: "2018-07-28" },
-    enough_sales: true,
-    last_28_total: 6_720,
-    recorded: RECORDED,
-    expected: EXPECTED,
-    estimate: estimate(),
+    status: "ready",
+    forecast: forecast(),
+    explanation: "Expected demand is {forecast.expected} units.",
+    explanation_text: "Expected demand is 1,000 units.",
+    figures: [],
+    checks: ["Every figure was looked up"],
     ...overrides,
   };
 }
-
-const TOO_FEW: Outlook = outlook({
-  enough_sales: false,
-  last_28_total: 12,
-  recorded: days("2018-05-06", 56, (index) => (index >= 44 ? 1 : 0)),
-  expected: [],
-  estimate: null,
-});
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -82,536 +84,359 @@ const UNAVAILABLE_BODY = {
   detail: { code: "EXPECTED_DEMAND_UNAVAILABLE", message: "Expected demand is not available right now" },
 };
 
-function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
-  const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(handler(String(input), init)));
+const CATEGORIES_URL = "/api/demand/outlook/categories";
+const AGENT_URL = "/api/demand/outlook/agent";
+
+interface Handlers {
+  numbers?: (url: string) => Response | Promise<Response>;
+  explain?: (url: string) => Response | Promise<Response>;
+}
+
+/** Routes the two section requests; anything else answers 404. */
+function stubSection({ numbers = () => json(forecast()), explain = () => json(agent()) }: Handlers = {}) {
+  const mock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith(CATEGORIES_URL)) return Promise.resolve(numbers(url));
+    if (url.startsWith(AGENT_URL) && init?.method === "POST") return Promise.resolve(explain(url));
+    return Promise.resolve(json({ detail: "Not Found" }, 404));
+  });
   vi.stubGlobal("fetch", mock);
   return mock;
 }
 
-const region = () => screen.getByRole("region", { name: "Expected demand" });
+function urls(mock: ReturnType<typeof vi.fn>): string[] {
+  return mock.mock.calls.map((call) => String(call[0]));
+}
 
-// --- T6: api.ts -------------------------------------------------------------------------
+function region() {
+  return screen.getByRole("region", { name: "Expected demand" });
+}
 
-describe("fetchOutlook and runDemandAgent", () => {
-  test("fetchOutlook calls the relative GET URL and returns the body", async () => {
-    const mock = stubFetch(() => json(outlook()));
-    await expect(fetchOutlook()).resolves.toEqual(outlook());
-    expect(mock).toHaveBeenCalledTimes(1);
-    expect(mock.mock.calls[0][0]).toBe("/api/demand/outlook");
+function explanation() {
+  return screen.getByRole("region", { name: MESSAGES.explanationHeading });
+}
+
+/** The value of a figure in the section's <dl>, by its label. */
+function stat(label: string): string[] {
+  const term = within(region()).getByText(label, { selector: "dt" });
+  return [...term.parentElement!.querySelectorAll("dd")].map((dd) => dd.textContent ?? "");
+}
+
+async function ready() {
+  await within(region()).findByRole("table");
+}
+
+// --- api.ts ------------------------------------------------------------------------------
+
+describe("outlook api", () => {
+  test("filterQuery sends only the filters that are set", () => {
+    expect(filterQuery(NO_FILTERS)).toBe("");
+    expect(filterQuery({ customer_state: "SP", category: "" })).toBe("?customer_state=SP");
+    expect(filterQuery({ customer_state: "", category: "cama_mesa_banho" })).toBe("?category=cama_mesa_banho");
+    expect(filterQuery({ customer_state: "RJ", category: "a b&c" })).toBe("?customer_state=RJ&category=a+b%26c");
+  });
+
+  test("fetchCategoryForecast calls the GET endpoint with the filters and returns the body", async () => {
+    const mock = stubSection();
+    const data = await fetchCategoryForecast({ customer_state: "SP", category: "" });
+    expect(data.expected).toBe(1_000);
+    expect(urls(mock)).toEqual([`${CATEGORIES_URL}?customer_state=SP`]);
     expect(mock.mock.calls[0][1]?.method).toBeUndefined();
   });
 
-  test.each([
-    ["503", () => json(UNAVAILABLE_BODY, 503)],
-    ["500", () => json({ detail: "boom" }, 500)],
-    ["a wrong-shape body", () => json({ total: 3 })],
-    ["a body that is not JSON", () => new Response("<html>", { status: 200 })],
-  ])("fetchOutlook maps %s to unavailable", async (_, respond) => {
-    stubFetch(respond);
-    await expect(fetchOutlook()).rejects.toEqual(new OutlookError("unavailable"));
-  });
-
-  test("fetchOutlook maps a network failure to unavailable and rethrows an abort", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
-    await expect(fetchOutlook()).rejects.toMatchObject({ kind: "unavailable" });
-    const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(abort)));
-    await expect(fetchOutlook()).rejects.toBe(abort);
-  });
-
-  const READY: DemandAgentResult = {
-    status: "ready",
-    standard: { method: "recent_average", choosing_error_percent: 13.4 },
-    estimate: estimate({ method: "recent_average_no_spikes", method_label: "Recent average, ignoring unusual days" }),
-    explanation: "Units fell from {history.previous_28_total} to {history.last_28_total}.",
-    explanation_text: "Units fell from 6,791 to 6,709.",
-    figures: [{ key: "history.last_28_total", label: "Units, last 28 days", value: 6709, display: "6,709" }],
-    checks: ["Recent demand", "Tested: Recent average, ignoring unusual days"],
-  };
-
-  test("runDemandAgent POSTs to the relative agent URL", async () => {
-    const mock = stubFetch(() => json(READY));
-    await expect(runDemandAgent()).resolves.toEqual(READY);
-    expect(mock.mock.calls[0][0]).toBe("/api/demand/outlook/agent");
+  test("explainExpectedDemand POSTs with the same filters", async () => {
+    const mock = stubSection();
+    const result = await explainExpectedDemand({ customer_state: "", category: "beleza_saude" });
+    expect(result.status).toBe("ready");
+    expect(urls(mock)).toEqual([`${AGENT_URL}?category=beleza_saude`]);
     expect(mock.mock.calls[0][1]?.method).toBe("POST");
   });
 
-  test("runDemandAgent maps 422 TOO_FEW_SALES to too_few", async () => {
-    stubFetch(() =>
-      json({ detail: { code: "TOO_FEW_SALES", message: "There are too few sales to estimate demand." } }, 422),
+  test("an error status, a network error or an unreadable body rejects with OutlookError", async () => {
+    stubSection({ numbers: () => json(UNAVAILABLE_BODY, 503), explain: () => json(UNAVAILABLE_BODY, 503) });
+    await expect(fetchCategoryForecast(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+    await expect(explainExpectedDemand(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+
+    stubSection({ numbers: () => json({ data_date: "2026-06-30" }), explain: () => json({ status: "ready" }) });
+    await expect(fetchCategoryForecast(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+    await expect(explainExpectedDemand(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("offline"))));
+    await expect(fetchCategoryForecast(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+  });
+
+  test("a 'ready' answer without its text is unreadable; the other statuses need none", async () => {
+    stubSection({ explain: () => json(agent({ explanation_text: null })) });
+    await expect(explainExpectedDemand(NO_FILTERS)).rejects.toBeInstanceOf(OutlookError);
+    stubSection({ explain: () => json(agent({ status: "unavailable", explanation: null, explanation_text: null })) });
+    expect((await explainExpectedDemand(NO_FILTERS)).status).toBe("unavailable");
+  });
+
+  test("an abort is rethrown as it is", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(abort)));
+    await expect(fetchCategoryForecast(NO_FILTERS)).rejects.toBe(abort);
+  });
+
+  test("formatShare keeps one decimal", () => {
+    expect(formatShare(10.9)).toBe("10.9%");
+    expect(formatShare(100)).toBe("100.0%");
+    expect(formatShare(0.04)).toBe("0.0%");
+  });
+});
+
+// --- the section -------------------------------------------------------------------------
+
+describe("ExpectedDemand", () => {
+  test("loading: a status message in the region", () => {
+    stubSection({ numbers: () => new Promise(() => {}), explain: () => new Promise(() => {}) });
+    render(<ExpectedDemand />);
+    expect(region().getAttribute("aria-busy")).toBe("true");
+    expect(within(region()).getByRole("status").textContent).toBe(MESSAGES.loading);
+  });
+
+  test("both requests are made at once, with no filters", async () => {
+    const mock = stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    expect(urls(mock).sort()).toEqual([AGENT_URL, CATEGORIES_URL]);
+  });
+
+  test("the totals at the top, each with its period", async () => {
+    stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    expect(stat("Units ordered")).toEqual(["898", "3–30 June 2026"]);
+    expect(stat("Expected demand")).toEqual(["1,000", "1–28 July 2026"]);
+  });
+
+  test("the table: highest expected first, names, shares, confidence, and a total row", async () => {
+    stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    const table = within(region()).getByRole("table");
+    const [head, ...body] = within(table).getAllByRole("row");
+    expect(within(head).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Category",
+      "Units ordered",
+      "Expected demand",
+      "Share",
+      "Confidence",
+    ]);
+    const cells = body.map((r) => within(r).getAllByRole("cell").map((cell) => cell.textContent));
+    const names = body.map((r) => within(r).getByRole("rowheader").textContent);
+    expect(names).toEqual(["health_beauty", "furniture_decor", "Uncategorised", "Total (3 categories)"]);
+    expect(cells).toEqual([
+      ["580", "600", "60.0%", "Normal"],
+      ["310", "300", "30.0%", "Normal"],
+      ["8", "100", "10.0%", "Low confidence"],
+      ["898", "1,000", "100.0%"],
+    ]);
+    // The category names link to their own page.
+    expect(within(table).getByRole("link", { name: "health_beauty" }).getAttribute("href")).toBe(
+      "/demand/categories/beleza_saude",
     );
-    await expect(runDemandAgent()).rejects.toEqual(new OutlookError("too_few"));
+  });
+
+  test("the rows add up to the totals and the shares to about 100%", async () => {
+    stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    const data = forecast();
+    expect(data.categories.reduce((s, r) => s + r.expected, 0)).toBe(data.expected);
+    expect(data.categories.reduce((s, r) => s + r.units_ordered, 0)).toBe(data.units_ordered);
+    expect(Math.abs(data.categories.reduce((s, r) => s + r.percent, 0) - 100)).toBeLessThan(0.5);
+  });
+
+  test("the low-confidence rule, the method and the limit are stated", async () => {
+    stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    const text = region().textContent ?? "";
+    expect(text).toContain("Low confidence: fewer than 20 units in the 56 days to 30 June 2026");
+    expect(text).toContain("standard method (recent average");
+    expect(text).toContain(MESSAGES.limit);
+  });
+
+  test("the numbers show before the explanation, which shows a loading message meanwhile", async () => {
+    let finish: (response: Response) => void = () => {};
+    stubSection({ explain: () => new Promise<Response>((resolve) => (finish = resolve)) });
+    render(<ExpectedDemand />);
+    await ready();
+    expect(explanation().getAttribute("aria-busy")).toBe("true");
+    expect(within(explanation()).getByRole("status").textContent).toBe(MESSAGES.explaining);
+    finish(json(agent()));
+    expect(await within(explanation()).findByText("Expected demand is 1,000 units.")).toBeTruthy();
+    expect(explanation().getAttribute("aria-busy")).toBe("false");
+  });
+
+  test("the explanation is labelled AI-generated and shown as the server filled it in", async () => {
+    stubSection();
+    render(<ExpectedDemand />);
+    expect(await within(region()).findByText("Expected demand is 1,000 units.")).toBeTruthy();
+    expect(within(explanation()).getByText(MESSAGES.ai)).toBeTruthy();
+    expect(region().textContent).not.toContain("{forecast.expected}");
   });
 
   test.each([
-    ["503 DEMAND_AGENT_UNAVAILABLE", () =>
-      json({ detail: { code: "DEMAND_AGENT_UNAVAILABLE", message: "x" } }, 503)],
-    ["503 EXPECTED_DEMAND_UNAVAILABLE", () => json(UNAVAILABLE_BODY, 503)],
-    ["another 422", () => json({ detail: { code: "OTHER", message: "x" } }, 422)],
-    ["an unknown status", () => json({ ...READY, status: "maybe" })],
-    ["a ready result with no estimate", () => json({ ...READY, estimate: null })],
-    ["checks that are not words", () => json({ ...READY, checks: [1, 2] })],
-  ])("runDemandAgent maps %s to unavailable", async (_, respond) => {
-    stubFetch(respond);
-    await expect(runDemandAgent()).rejects.toEqual(new OutlookError("unavailable"));
-  });
-
-  test("runDemandAgent rethrows an abort", async () => {
-    const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(abort)));
-    await expect(runDemandAgent()).rejects.toBe(abort);
-  });
-});
-
-describe("display formats (intent §11)", () => {
-  test("the estimate, recent and accuracy lines", () => {
-    expect(formatEstimateLine(outlook().period, estimate({ total: 6_750 }))).toBe(
-      "Expected units, 1–28 July 2018: 6,750 (likely between 5,392 and 10,369)",
-    );
-    expect(formatRecentLine("2018-06-30", 6_709)).toBe("Units in the 28 days to 30 June 2018: 6,709");
-    expect(formatAccuracyLine({ average_error_percent: 16.0, ranges_held: 27, tests: 33 })).toBe(
-      "In past tests, this method missed the 28-day total by 16% on average. Its range held the actual total in 27 of 33 tests.",
-    );
-  });
-
-  test("whole percent and the agent line", () => {
-    expect(formatPercent(15.1)).toBe("15%");
-    expect(formatPercent(15.5)).toBe("16%");
-    expect(formatAgentLine(estimate({ total: 6_534, low: 5_759, high: 10_038, method_label: "Recent trend" }))).toBe(
-      "Agent's estimate: 6,534 (likely between 5,759 and 10,038). Method: Recent trend. Average error in past tests: 16%.",
-    );
-  });
-
-  test("a chart day's readout", () => {
-    expect(formatOutlookDay({ date: "2018-07-01", units: 198 }, "estimate")).toBe("1 July 2018: 198 units, estimate");
-    expect(formatOutlookDay({ date: "2018-06-30", units: 1 }, "recorded")).toBe("30 June 2018: 1 unit, recorded");
-  });
-});
-
-// --- T7: chart and table ----------------------------------------------------------------
-
-describe("OutlookChart", () => {
-  const chart = () => screen.getByRole("group", { name: "Units per day" });
-
-  test("AC-116: one chart, both lines, a divider after D", () => {
-    const { container } = render(<OutlookChart recorded={RECORDED} expected={EXPECTED} label="Units per day" />);
-    expect(container.querySelectorAll("svg")).toHaveLength(1);
-    expect(container.querySelectorAll('[data-series="recorded"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-series="estimate"]')).toHaveLength(1);
-    expect(within(chart()).getAllByRole("button")).toHaveLength(84);
-    const divider = container.querySelector("[data-divider]");
-    expect(divider?.getAttribute("x1")).toBe(String(56 * 10));
-    expect(container.querySelectorAll('[data-kind="recorded"]')).toHaveLength(56);
-    expect(container.querySelectorAll('[data-kind="estimate"]')).toHaveLength(28);
-  });
-
-  test("AC-117: 'Recorded' and 'Estimate' in words; the estimate line is dashed and the recorded one is not", () => {
-    const { container } = render(<OutlookChart recorded={RECORDED} expected={EXPECTED} label="Units per day" />);
-    expect(screen.getByText("Recorded")).toBeTruthy();
-    expect(screen.getByText("Estimate")).toBeTruthy();
-    expect(container.querySelector('[data-series="estimate"]')?.getAttribute("stroke-dasharray")).toBe("6 4");
-    expect(container.querySelector('[data-series="recorded"]')?.getAttribute("stroke-dasharray")).toBeNull();
-  });
-
-  test("one y-scale for both lines: the largest day is at the top", () => {
-    const expected = days("2018-07-01", 28, (index) => (index === 3 ? 480 : 241));
-    const { container } = render(<OutlookChart recorded={RECORDED} expected={expected} label="Units per day" />);
-    const estimatePoints = container.querySelector('[data-series="estimate"]')?.getAttribute("points")?.split(" ") ?? [];
-    // The estimate line starts on D's point, so day 4 of July is its fifth point.
-    expect(estimatePoints[4]).toBe(`${59 * 10 + 5},0`);
-    const recordedPoints = container.querySelector('[data-series="recorded"]')?.getAttribute("points")?.split(" ") ?? [];
-    expect(recordedPoints).toHaveLength(56);
-    expect(recordedPoints[55]).toBe(`${55 * 10 + 5},50`);
-    expect(estimatePoints[0]).toBe(recordedPoints[55]);
-  });
-
-  test("too few sales: the recorded line only, no divider and no 'Estimate' label", () => {
-    const { container } = render(<OutlookChart recorded={RECORDED} expected={[]} label="Units per day" />);
-    expect(container.querySelector('[data-series="estimate"]')).toBeNull();
-    expect(container.querySelector("[data-divider]")).toBeNull();
-    expect(screen.queryByText("Estimate")).toBeNull();
-    expect(within(chart()).getAllByRole("button")).toHaveLength(56);
-  });
-
-  test("days are reachable by keyboard and announce their kind", () => {
-    render(<OutlookChart recorded={RECORDED} expected={EXPECTED} label="Units per day" />);
-    const buttons = within(chart()).getAllByRole("button");
-    expect(buttons.filter((b) => b.getAttribute("tabindex") === "0")).toEqual([buttons[55]]);
-    act(() => buttons[55].focus());
-    fireEvent.keyDown(buttons[55], { key: "ArrowRight" });
-    expect(document.activeElement).toBe(buttons[56]);
-    fireEvent.keyDown(buttons[56], { key: "Enter" });
-    expect(buttons[56].getAttribute("aria-pressed")).toBe("true");
-    expect(buttons[56].getAttribute("aria-label")).toBe("1 July 2018: 241 units, estimate");
-    expect(document.querySelector(".chart__selection")?.textContent).toBe("1 July 2018: 241 units, estimate");
-    fireEvent.keyDown(buttons[56], { key: "Home" });
-    expect(document.activeElement).toBe(buttons[0]);
-    fireEvent.keyDown(buttons[0], { key: "End" });
-    expect(document.activeElement).toBe(buttons[83]);
-  });
-
-  test("a click selects a day and hovering shows its value", () => {
-    render(<OutlookChart recorded={RECORDED} expected={EXPECTED} label="Units per day" />);
-    const buttons = within(chart()).getAllByRole("button");
-    fireEvent.click(buttons[0]);
-    expect(document.querySelector(".chart__selection")?.textContent).toBe("6 May 2018: 230 units, recorded");
-    fireEvent.mouseEnter(buttons[83]);
-    expect(document.querySelector(".chart__selection")?.textContent).toBe("28 July 2018: 241 units, estimate");
-    fireEvent.mouseLeave(chart());
-    expect(document.querySelector(".chart__selection")?.textContent).toBe("6 May 2018: 230 units, recorded");
-  });
-});
-
-describe("OutlookTable", () => {
-  test("AC-117: every day with its kind; the footer totals match the day rows", () => {
-    render(
-      <OutlookTable
-        recorded={RECORDED}
-        expected={EXPECTED}
-        period={outlook().period}
-        last28Total={6_720}
-        estimateTotal={6_748}
-      />,
-    );
-    expect(screen.getByText("Show values as a table")).toBeTruthy();
-    const table = screen.getByRole("table");
-    const bodyRows = within(table).getAllByRole("row").slice(1, 85);
-    expect(bodyRows).toHaveLength(84);
-    const cells = bodyRows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
-    expect(cells[0]).toEqual(["6 May 2018", "230", "Recorded"]);
-    expect(cells[56]).toEqual(["1 July 2018", "241", "Estimate"]);
-    const units = (rows: (string | null)[][]) => rows.reduce((sum, row) => sum + Number(row[1]?.replace(",", "")), 0);
-    expect(units(cells.slice(28, 56))).toBe(6_720);
-    expect(units(cells.slice(56))).toBe(6_748);
-    expect(screen.getByRole("rowheader", { name: "Recorded, last 28 days" }).nextElementSibling?.textContent).toBe(
-      "6,720",
-    );
-    expect(screen.getByRole("rowheader", { name: "Estimate, 1–28 July 2018" }).nextElementSibling?.textContent).toBe(
-      "6,748",
-    );
-  });
-
-  test("too few sales: no estimate rows and no estimate total", () => {
-    render(<OutlookTable recorded={RECORDED} expected={[]} period={outlook().period} last28Total={6_720} estimateTotal={null} />);
-    expect(screen.queryByText("Estimate")).toBeNull();
-    expect(screen.queryByRole("rowheader", { name: /Estimate/ })).toBeNull();
-  });
-});
-
-// --- T8: the section --------------------------------------------------------------------
-
-describe("ExpectedDemand", () => {
-  test("loading: a status message in the region", async () => {
-    let resolve: (response: Response) => void = () => {};
-    stubFetch(() => new Promise<Response>((done) => (resolve = done)));
+    ["unavailable", MESSAGES.explanationUnavailable],
+    ["no_explanation", MESSAGES.no_explanation],
+    ["too_few_sales", MESSAGES.too_few_sales],
+  ] as const)("explanation %s: a clear message, and the numbers are still shown", async (status, message) => {
+    stubSection({ explain: () => json(agent({ status, explanation: null, explanation_text: null })) });
     render(<ExpectedDemand />);
-    expect(region().getAttribute("aria-busy")).toBe("true");
-    expect(within(region()).getByRole("status").textContent).toBe("Loading expected demand…");
-    await act(async () => resolve(json(outlook())));
-    await waitFor(() => expect(region().getAttribute("aria-busy")).toBe("false"));
+    await waitFor(() => expect(within(explanation()).getByRole("status").textContent).toBe(message));
+    expect(stat("Expected demand")[0]).toBe("1,000");
+    expect(within(region()).getByRole("table")).toBeTruthy();
   });
 
-  test("AC-115 and AC-118: the estimate with its range, and the 28 days to D beside it", async () => {
-    stubFetch(() => json(outlook()));
+  test("a failed explanation request reads as unavailable; the numbers stay", async () => {
+    stubSection({ explain: () => json({ detail: "boom" }, 500) });
     render(<ExpectedDemand />);
-    expect(
-      await within(region()).findByText("Expected units, 1–28 July 2018: 6,748 (likely between 5,392 and 10,369)"),
-    ).toBeTruthy();
-    expect(within(region()).getByText("Units in the 28 days to 30 June 2018: 6,720")).toBeTruthy();
-    expect(within(region()).getByRole("heading", { name: "Expected demand" })).toBeTruthy();
-    expect(within(region()).getByText("Estimates only. Nothing is saved and no stock is changed.")).toBeTruthy();
-    expect(within(region()).getByRole("group", { name: "Units per day, recorded and estimated" })).toBeTruthy();
-  });
-
-  test("AC-119: the accuracy sentence, and no 'uncertain' under 20%", async () => {
-    stubFetch(() => json(outlook()));
-    render(<ExpectedDemand />);
-    expect(
-      await within(region()).findByText(
-        "In past tests, this method missed the 28-day total by 16% on average. Its range held the actual total in 27 of 33 tests.",
-      ),
-    ).toBeTruthy();
-    expect(within(region()).queryByText("This estimate is uncertain.")).toBeNull();
-  });
-
-  test("AC-119: 'This estimate is uncertain.' when uncertain", async () => {
-    stubFetch(() =>
-      json(outlook({ estimate: estimate({ uncertain: true, accuracy: { average_error_percent: 20.0, ranges_held: 8, tests: 10 } }) })),
+    await waitFor(() =>
+      expect(within(explanation()).getByRole("status").textContent).toBe(MESSAGES.explanationUnavailable),
     );
+    expect(stat("Units ordered")[0]).toBe("898");
+  });
+
+  test("the agent's numbers stand in when the GET fails", async () => {
+    stubSection({ numbers: () => json(UNAVAILABLE_BODY, 503) });
     render(<ExpectedDemand />);
-    expect(await within(region()).findByText("This estimate is uncertain.")).toBeTruthy();
-    expect(within(region()).getByText(/missed the 28-day total by 20% on average/)).toBeTruthy();
+    await ready();
+    expect(stat("Expected demand")[0]).toBe("1,000");
+    expect(within(explanation()).getByText("Expected demand is 1,000 units.")).toBeTruthy();
   });
 
-  test("AC-119: 'There is not enough history to test this estimate.' with no accuracy", async () => {
-    stubFetch(() => json(outlook({ estimate: estimate({ accuracy: null, low: 6_748, high: 6_748 }) })));
-    render(<ExpectedDemand />);
-    expect(await within(region()).findByText("There is not enough history to test this estimate.")).toBeTruthy();
-    expect(within(region()).queryByText(/In past tests/)).toBeNull();
-  });
-
-  test("AC-120: too few sales: the message, the recorded line only, no estimate and no agent control", async () => {
-    stubFetch(() => json(TOO_FEW));
-    const view = render(<ExpectedDemand />);
-    expect(await within(region()).findByText("There are too few sales to estimate demand.")).toBeTruthy();
-    expect(within(region()).getByText("Units in the 28 days to 30 June 2018: 12")).toBeTruthy();
-    expect(within(region()).queryByText(/Expected units/)).toBeNull();
-    expect(within(region()).queryByText(/In past tests/)).toBeNull();
-    expect(view.container.querySelector('[data-series="recorded"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-series="estimate"]')).toBeNull();
-    expect(within(region()).queryByRole("button", { name: "Run demand agent" })).toBeNull();
-  });
-
-  test("AC-132: unavailable: the message, no figures, no chart and no 0", async () => {
-    stubFetch(() => json(UNAVAILABLE_BODY, 503));
-    render(<ExpectedDemand />);
-    expect(await within(region()).findByRole("status")).toBeTruthy();
-    expect(within(region()).getByRole("status").textContent).toBe("Expected demand is not available right now");
-    expect(within(region()).queryByRole("group")).toBeNull();
-    expect(region().textContent).not.toMatch(/\d/);
-  });
-
-  test("AC-127: loading the section calls only the GET endpoint, never the agent", async () => {
-    const mock = stubFetch(() => json(outlook()));
-    render(<ExpectedDemand />);
-    await within(region()).findByText(/Expected units/);
-    expect(mock.mock.calls.map((call) => [call[0], call[1]?.method])).toEqual([["/api/demand/outlook", undefined]]);
-  });
-
-  test("leaving the page aborts the request and ignores its answer", async () => {
-    let signal: AbortSignal | undefined;
-    stubFetch((_, init) => {
-      signal = init?.signal ?? undefined;
-      return new Promise<Response>(() => {});
+  test("error: both requests fail; a message and a retry that loads again", async () => {
+    let up = false;
+    const mock = stubSection({
+      numbers: () => (up ? json(forecast()) : json(UNAVAILABLE_BODY, 503)),
+      explain: () => (up ? json(agent()) : json(UNAVAILABLE_BODY, 503)),
     });
-    const view = render(<ExpectedDemand />);
-    view.unmount();
-    expect(signal?.aborted).toBe(true);
+    render(<ExpectedDemand />);
+    await waitFor(() => expect(within(region()).getByRole("status").textContent).toBe(MESSAGES.unavailable));
+    expect(within(region()).queryByRole("table")).toBeNull();
+    expect(region().textContent).not.toMatch(/\d/);
+    up = true;
+    fireEvent.click(within(region()).getByRole("button", { name: MESSAGES.retry }));
+    await ready();
+    expect(urls(mock)).toHaveLength(4);
+  });
+
+  test("empty: no units for these filters, with a way to clear them", async () => {
+    const empty = forecast({ categories: [], units_ordered: 0, expected: 0 });
+    stubSection({
+      numbers: (url) => json(url.includes("customer_state=RJ") ? { ...empty, customer_state: "RJ" } : forecast()),
+      explain: (url) =>
+        json(
+          url.includes("customer_state=RJ")
+            ? agent({ status: "too_few_sales", forecast: empty, explanation: null, explanation_text: null })
+            : agent(),
+        ),
+    });
+    render(<ExpectedDemand />);
+    await ready();
+    fireEvent.change(within(region()).getByLabelText("Customer state"), { target: { value: "RJ" } });
+    await waitFor(() => expect(within(region()).queryByRole("table")).toBeNull());
+    expect(region().textContent).toContain("No units were ordered in the 56 days to 30 June 2026 for these filters.");
+    expect(stat("Expected demand")[0]).toBe("0");
+    const clears = within(region()).getAllByRole("button", { name: MESSAGES.clear });
+    fireEvent.click(clears[clears.length - 1]);
+    await ready();
+    expect((within(region()).getByLabelText("Customer state") as HTMLSelectElement).value).toBe("");
+  });
+
+  test("the filters list the states and categories, and a change reloads both requests", async () => {
+    const mock = stubSection();
+    render(<ExpectedDemand />);
+    await ready();
+    const filters = within(region()).getByRole("group", { name: "Expected demand filters" });
+    const state = within(filters).getByLabelText("Customer state") as HTMLSelectElement;
+    const category = within(filters).getByLabelText("Category") as HTMLSelectElement;
+    expect([...state.options].map((o) => o.textContent)).toEqual(["All", "RJ", "SP"]);
+    expect([...category.options].map((o) => o.textContent)).toEqual([
+      "All",
+      "furniture_decor",
+      "health_beauty",
+      "Uncategorised",
+    ]);
+    expect(within(filters).queryByRole("button", { name: MESSAGES.clear })).toBeNull();
+
+    fireEvent.change(state, { target: { value: "SP" } });
+    await waitFor(() => expect(urls(mock)).toContain(`${CATEGORIES_URL}?customer_state=SP`));
+    expect(urls(mock)).toContain(`${AGENT_URL}?customer_state=SP`);
+
+    fireEvent.change(category, { target: { value: "beleza_saude" } });
+    await waitFor(() =>
+      expect(urls(mock)).toContain(`${CATEGORIES_URL}?customer_state=SP&category=beleza_saude`),
+    );
+    expect(urls(mock)).toContain(`${AGENT_URL}?customer_state=SP&category=beleza_saude`);
+
+    fireEvent.click(within(filters).getByRole("button", { name: MESSAGES.clear }));
+    await waitFor(() => expect(urls(mock).filter((u) => u === CATEGORIES_URL)).toHaveLength(2));
+    expect(state.value).toBe("");
+    expect(category.value).toBe("");
+  });
+
+  test("a filter change shows the new numbers, and an older answer never replaces them", async () => {
+    let slow: (response: Response) => void = () => {};
+    const filtered = forecast({ customer_state: "SP", categories: [row("beleza_saude", "health_beauty", 40, 50, 100)] });
+    stubSection({
+      numbers: (url) => (url === CATEGORIES_URL ? json(forecast()) : json(filtered)),
+      explain: (url) =>
+        url === AGENT_URL
+          ? new Promise<Response>((resolve) => (slow = resolve))
+          : json(agent({ forecast: filtered, explanation_text: "Expected demand is 50 units." })),
+    });
+    render(<ExpectedDemand />);
+    await ready();
+    fireEvent.change(within(region()).getByLabelText("Customer state"), { target: { value: "SP" } });
+    await within(region()).findByText("Expected demand is 50 units.");
+    expect(stat("Expected demand")[0]).toBe("50");
+    slow(json(agent()));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(within(region()).queryByText("Expected demand is 1,000 units.")).toBeNull();
+    expect(stat("Expected demand")[0]).toBe("50");
+  });
+
+  test("leaving the page aborts both requests", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.signal) signals.push(init.signal);
+        return new Promise(() => {});
+      }),
+    );
+    const { unmount } = render(<ExpectedDemand />);
+    expect(signals).toHaveLength(2);
+    unmount();
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 });
+
+// --- the overview ------------------------------------------------------------------------
 
 describe("OverviewPage with expected demand", () => {
-  function routed(outlookResponse: () => Response) {
-    return stubFetch((url) => {
-      if (url === "/api/demand/outlook") return outlookResponse();
-      return json({ detail: "Not Found" }, 404);
-    });
-  }
-
-  test("the section comes after delivery performance and directly before demand trends, with no alert", async () => {
-    routed(() => json(outlook()));
+  test("one demand section, after the at-risk card and last on the page; no 'Demand trends'", async () => {
+    const mock = stubSection();
     const { container } = render(<OverviewPage />);
-    await within(region()).findByText(/Expected units/);
-    const page = container;
-    const children = Array.from(page.children);
+    await ready();
+    const children = Array.from(container.children);
     const own = children.indexOf(region());
-    // Delivery performance is the third of the three sections; its request fails in this stub,
-    // so it shows only its error and has no name to find it by.
-    const delivery = children.indexOf(container.querySelectorAll("section")[2]);
-    const trends = children.indexOf(screen.getByRole("region", { name: "Demand trends" }));
-    expect(delivery).toBeGreaterThanOrEqual(0);
-    // The at-risk card sits directly under delivery performance, then this section.
     const atRisk = children.indexOf(screen.getByRole("region", { name: "Orders at risk" }));
-    expect(atRisk).toBe(delivery + 1);
     expect(own).toBe(atRisk + 1);
-    expect(trends).toBe(own + 1);
-    // Demand trends is last on the page.
-    expect(trends).toBe(children.length - 1);
-    expect(container.querySelectorAll("section")).toHaveLength(3);
-    // The other sections answer 404 here and show their own alerts; this one adds none.
-    expect(within(region()).queryByRole("alert")).toBeNull();
+    expect(own).toBe(children.length - 1);
+    expect(screen.queryByRole("region", { name: "Demand trends" })).toBeNull();
+    expect(screen.queryByText(/Units ordered, as of/)).toBeNull();
+    expect(urls(mock).some((u) => u.startsWith("/api/demand/trend"))).toBe(false);
+    expect(urls(mock).some((u) => u === "/api/demand/outlook")).toBe(false);
   });
 
-  test("AC-132: an unavailable outlook leaves the other overview sections in place", async () => {
-    routed(() => json(UNAVAILABLE_BODY, 503));
+  test("an unavailable section leaves the other overview sections in place", async () => {
+    stubSection({ numbers: () => json(UNAVAILABLE_BODY, 503), explain: () => json(UNAVAILABLE_BODY, 503) });
     render(<OverviewPage />);
-    await waitFor(() =>
-      expect(within(region()).getByRole("status").textContent).toBe("Expected demand is not available right now"),
-    );
-    expect(screen.getByRole("region", { name: "Demand trends" })).toBeTruthy();
-    expect(within(region()).queryByRole("alert")).toBeNull();
-  });
-});
-
-// --- T11: DemandAgentPanel ------------------------------------------------------------
-
-const AGENT_URL = "/api/demand/outlook/agent";
-
-const READY: DemandAgentResult = {
-  status: "ready",
-  standard: { method: "recent_average", choosing_error_percent: 13.4 },
-  estimate: estimate({
-    method: "recent_average_no_spikes",
-    method_label: "Recent average, ignoring unusual days",
-    total: 6_534,
-    low: 5_759,
-    high: 10_038,
-    accuracy: { average_error_percent: 15.1, ranges_held: 27, tests: 33 },
-  }),
-  explanation: "Units went from {history.previous_28_total} to {history.last_28_total}.",
-  explanation_text: "Units went from 6,791 to 6,709.",
-  figures: [
-    { key: "history.previous_28_total", label: "Units, the 28 days before", value: 6_791, display: "6,791" },
-    { key: "history.last_28_total", label: "Units, last 28 days", value: 6_709, display: "6,709" },
-  ],
-  checks: ["Recent demand", "Tested: Recent average", "Tested: Recent average, ignoring unusual days"],
-};
-
-const NO_BETTER: DemandAgentResult = {
-  status: "no_better_estimate",
-  standard: { method: "recent_average", choosing_error_percent: 13.4 },
-  estimate: null,
-  explanation: null,
-  explanation_text: null,
-  figures: null,
-  checks: ["Recent demand", "Tested: Recent trend"],
-};
-
-const NO_ESTIMATE: DemandAgentResult = {
-  status: "no_estimate",
-  standard: null,
-  estimate: null,
-  explanation: null,
-  explanation_text: null,
-  figures: null,
-  checks: [],
-};
-
-const AGENT_DOWN = {
-  detail: { code: "DEMAND_AGENT_UNAVAILABLE", message: "The demand agent is not available right now" },
-};
-
-/** The GET answers the outlook; each POST answers the next of `agent`. */
-function withAgent(...agent: Array<() => Response | Promise<Response>>) {
-  return stubFetch((url, init) => {
-    if (url === AGENT_URL && init?.method === "POST") {
-      const next = agent.shift();
-      if (next === undefined) throw new Error("unexpected agent call");
-      return next();
-    }
-    return json(outlook());
-  });
-}
-
-async function runAgent() {
-  const button = await within(region()).findByRole("button", { name: "Run demand agent" });
-  fireEvent.click(button);
-  return button;
-}
-
-const agentPanel = () => within(region()).getByRole("group", { name: "Demand agent" });
-
-describe("DemandAgentPanel", () => {
-  test("AC-122 and AC-128: the agent's estimate appears beside the standard one, which stays as it was", async () => {
-    const mock = withAgent(() => json(READY));
-    render(<ExpectedDemand />);
-    await runAgent();
-    expect(
-      await within(agentPanel()).findByText(
-        "Agent's estimate: 6,534 (likely between 5,759 and 10,038). Method: Recent average, ignoring unusual days. Average error in past tests: 15%.",
-      ),
-    ).toBeTruthy();
-    expect(within(agentPanel()).getByText("Units went from 6,791 to 6,709.")).toBeTruthy();
-    expect(
-      within(region()).getByText("Expected units, 1–28 July 2018: 6,748 (likely between 5,392 and 10,369)"),
-    ).toBeTruthy();
-    expect(within(region()).getByText(/missed the 28-day total by 16%/)).toBeTruthy();
-    expect(mock.mock.calls.filter((call) => call[0] === AGENT_URL)).toHaveLength(1);
-  });
-
-  test("AC-125: the 'AI-generated' label and 'Checks made:' from the server's list", async () => {
-    withAgent(() => json(READY));
-    render(<ExpectedDemand />);
-    await runAgent();
-    const heading = await within(agentPanel()).findByRole("heading", { name: /Agent's estimate/ });
-    expect(within(heading).getByText("AI-generated")).toBeTruthy();
-    const list = within(agentPanel()).getByRole("list", { name: "Checks made:" });
-    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(READY.checks);
-  });
-
-  test("running: a status message and the button disabled", async () => {
-    withAgent(() => new Promise<Response>(() => {}));
-    render(<ExpectedDemand />);
-    const button = await runAgent();
-    expect(within(agentPanel()).getByRole("status").textContent).toBe("Running the demand agent…");
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  test("no better estimate: the message and the checks made", async () => {
-    withAgent(() => json(NO_BETTER));
-    render(<ExpectedDemand />);
-    await runAgent();
-    expect(await within(agentPanel()).findByText("No better estimate was found")).toBeTruthy();
-    const list = within(agentPanel()).getByRole("list", { name: "Checks made:" });
-    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(NO_BETTER.checks);
-    expect(within(agentPanel()).queryByText("AI-generated")).toBeNull();
-  });
-
-  test("no estimate: the message only", async () => {
-    withAgent(() => json(NO_ESTIMATE));
-    render(<ExpectedDemand />);
-    await runAgent();
-    expect(await within(agentPanel()).findByText("No agent estimate could be made")).toBeTruthy();
-    expect(within(agentPanel()).queryByText("Checks made:")).toBeNull();
-  });
-
-  test("AC-129: agent unavailable: the message; the estimate, chart and accuracy are still shown", async () => {
-    withAgent(() => json(AGENT_DOWN, 503));
-    const shown = render(<ExpectedDemand />);
-    await runAgent();
-    await waitFor(() =>
-      expect(within(agentPanel()).getByRole("status").textContent).toBe("The demand agent is not available right now"),
-    );
-    expect(within(region()).getByText(/Expected units, 1–28 July 2018: 6,748/)).toBeTruthy();
-    expect(within(region()).getByText(/missed the 28-day total by 16%/)).toBeTruthy();
-    expect(shown.container.querySelector('[data-series="estimate"]')).not.toBeNull();
-    expect(within(region()).queryByRole("alert")).toBeNull();
-  });
-
-  test("a 422 too-few-sales answer shows the too-few message", async () => {
-    withAgent(() =>
-      json({ detail: { code: "TOO_FEW_SALES", message: "There are too few sales to estimate demand." } }, 422),
-    );
-    render(<ExpectedDemand />);
-    await runAgent();
-    await waitFor(() =>
-      expect(within(agentPanel()).getByRole("status").textContent).toBe("There are too few sales to estimate demand."),
-    );
-  });
-
-  test("running it again replaces the result", async () => {
-    withAgent(
-      () => json(READY),
-      () => json(NO_ESTIMATE),
-    );
-    render(<ExpectedDemand />);
-    await runAgent();
-    await within(agentPanel()).findByText("Units went from 6,791 to 6,709.");
-    await runAgent();
-    expect(await within(agentPanel()).findByText("No agent estimate could be made")).toBeTruthy();
-    expect(within(agentPanel()).queryByText("Units went from 6,791 to 6,709.")).toBeNull();
-  });
-
-  test("leaving the page aborts a pending run", async () => {
-    let signal: AbortSignal | undefined;
-    stubFetch((url, init) => {
-      if (url === AGENT_URL) {
-        signal = init?.signal ?? undefined;
-        return new Promise<Response>(() => {});
-      }
-      return json(outlook());
-    });
-    const view = render(<ExpectedDemand />);
-    await runAgent();
-    expect(signal?.aborted).toBe(false);
-    view.unmount();
-    expect(signal?.aborted).toBe(true);
-  });
-
-  test("AC-127: the agent runs only when its button is pressed", async () => {
-    const mock = withAgent(() => json(READY));
-    render(<ExpectedDemand />);
-    await within(region()).findByRole("button", { name: "Run demand agent" });
-    expect(mock.mock.calls.some((call) => call[0] === AGENT_URL)).toBe(false);
+    await waitFor(() => expect(within(region()).getByRole("status").textContent).toBe(MESSAGES.unavailable));
+    expect(screen.getByRole("region", { name: "Orders at risk" })).toBeTruthy();
   });
 });

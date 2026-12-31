@@ -4,7 +4,6 @@ import DeliveryPerformance from "../features/orders/DeliveryPerformance.tsx";
 import FulfilmentStages from "../features/orders/FulfilmentStages.tsx";
 import OrderVolume from "../features/orders/OrderVolume.tsx";
 import OrdersPeriodFilter from "../features/orders/OrdersPeriodFilter.tsx";
-import DemandTrend from "../features/demand/DemandTrend.tsx";
 import ExpectedDemand from "../features/outlook/ExpectedDemand.tsx";
 import AtRiskOrdersCard from "../features/risks/AtRiskOrdersCard.tsx";
 
@@ -13,9 +12,11 @@ export default function OverviewPage() {
   // One period filter for the three order sections. `requested` is what the filter asked for
   // (undefined: the default, the 3 months up to the latest order date); `period` is what the
   // order-volume section shows, and the fulfilment (OV-02 BR5) and delivery (OV-03 BR19)
-  // sections and the demand chart's start follow it.
+  // sections follow it.
   const [requested, setRequested] = useState<Period | undefined>(undefined);
   const [period, setPeriod] = useState<Period | undefined>(undefined);
+  // The latest order date in the data: the quick ranges end on it.
+  const [latestOrderDate, setLatestOrderDate] = useState<string | undefined>(undefined);
   const [rejected, setRejected] = useState(false);
   // The sections that follow the period wait for it, so they never first show another range;
   // if the order volumes cannot be loaded, they load the server's default period as before.
@@ -26,6 +27,7 @@ export default function OverviewPage() {
     <>
       <OrdersPeriodFilter
         period={period}
+        latestOrderDate={latestOrderDate}
         rejected={rejected}
         onChange={(next) => {
           setRejected(false);
@@ -35,7 +37,10 @@ export default function OverviewPage() {
       <OrderVolume
         periodFields={false}
         period={requested}
-        onPeriodShown={setPeriod}
+        onPeriodShown={(shown, latest) => {
+          setPeriod(shown);
+          setLatestOrderDate(latest);
+        }}
         onPeriodRejected={() => setRejected(true)}
         defaultPeriod={threeMonthsEndingOn}
         onUnavailable={() => setVolumeFailed(true)}
@@ -44,10 +49,9 @@ export default function OverviewPage() {
       {followersReady && <DeliveryPerformance period={period} />}
       {/* OV-13: directly under Delivery performance; on the data date, not the period (intent O3). */}
       <AtRiskOrdersCard />
-      {/* OV-08: always on the data date; the overview's period does not move it. */}
+      {/* Expected demand (OV-07 and OV-08 merged): on the data date, with its own filters;
+          the overview's period does not move it. */}
       <ExpectedDemand />
-      {/* OV-07: the period's start only moves the chart's start (intent BR104). */}
-      {followersReady && <DemandTrend from={period?.start} />}
     </>
   );
 }

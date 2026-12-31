@@ -188,12 +188,33 @@ def test_category_demand_accepts_the_english_name_and_matches_the_service(real):
 
 
 @real_data
-def test_the_forecast_matches_the_expected_demand_service(real):
-    found = values(ALL["get_expected_demand"].run(real, {}))
-    estimate = outlook.outlook(real).estimate
-    assert (found["units"], found["low"], found["high"]) == (estimate.total, estimate.low, estimate.high)
+def test_the_forecast_gives_the_overview_section_numbers(real):
+    """The same numbers as the overview's Expected demand section and its demand agent."""
+    found = values(ALL["get_expected_demand"].run(real, {"category": "", "customer_state": ""}))
+    section = outlook.category_forecast(real)
+    assert found["units"] == section.expected == sum(r.expected for r in section.categories)
+    assert found["last_28_units"] == section.units_ordered
     assert found["period_start"] == "2026-07-01" and found["period_end"] == "2026-07-28"
-    assert found["average_error_percent"] == estimate.accuracy.average_error_percent
+    first = section.categories[0]
+    assert (found["category_1_name"], found["category_1_expected"], found["category_1_percent"],
+            found["category_1_confidence"]) == (first.name, first.expected, first.percent, first.confidence)
+
+
+@real_data
+def test_the_forecast_takes_the_section_filters(real):
+    found = values(ALL["get_expected_demand"].run(real, {"category": "Bed Bath Table", "customer_state": "rj"}))
+    section = outlook.category_forecast(real, outlook.Scope(customer_state="RJ", category="cama_mesa_banho"))
+    assert found["units"] == section.expected and found["customer_state"] == "RJ"
+    assert found["category_1_name"] == "bed_bath_table"
+
+
+def test_the_forecast_refuses_a_bad_state_or_category(db):
+    with pytest.raises(ToolInputError):
+        ALL["get_expected_demand"].run(db, {"category": "", "customer_state": "Sao Paulo"})
+    with pytest.raises(ToolInputError):
+        ALL["get_expected_demand"].run(db, {"category": "no such thing", "customer_state": ""})
+    with pytest.raises(ToolInputError):
+        ALL["get_expected_demand"].run(db, {})
 
 
 @real_data

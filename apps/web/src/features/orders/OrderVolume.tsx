@@ -14,8 +14,11 @@ const UNAVAILABLE = "Order volumes are not available right now.";
 type Status = "loading" | "ready" | "unavailable";
 
 interface OrderVolumeProps {
-  /** Called with the period of the figures after each successful response (spec OV-02 §6.2). */
-  onPeriodShown?: (period: Period) => void;
+  /**
+   * Called with the period of the figures after each successful response (spec OV-02 §6.2),
+   * and the latest order date in the data.
+   */
+  onPeriodShown?: (period: Period, latestOrderDate: string) => void;
   /**
    * False when the page shows one common period filter instead (OrdersPeriodFilter): the
    * section then hides its own date fields and shows `period`. Default true.
@@ -83,7 +86,7 @@ export default function OrderVolume({
         if (!current) return;
         setData(result);
         setStatus("ready");
-        periodShown.current?.(result.period);
+        periodShown.current?.(result.period, result.latest_order_date);
       },
       (error: unknown) => {
         if (!current) return;
@@ -127,11 +130,12 @@ export default function OrderVolume({
         data-dimmed={loading && data !== null ? "" : undefined}
         style={{ opacity: loading && data !== null ? 0.5 : 1 }}
       >
-        <dl className="order-volume__figures">
-          <div className="stat">
+        <dl className="order-volume__summary">
+          <div className="order-volume__main">
             <dt>Orders placed</dt>
-            <dd>{data === null ? "" : formatCount(data.total)}</dd>
+            <dd className="order-volume__total">{data === null ? "" : formatCount(data.total)}</dd>
           </div>
+          {data !== null && <Metrics data={data} />}
         </dl>
         {data !== null && (
           <>
@@ -150,5 +154,37 @@ export default function OrderVolume({
         )}
       </div>
     </section>
+  );
+}
+
+const shortDates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** The daily average and the busiest day of the shown period. */
+function Metrics({ data }: { data: OrderVolumeData }) {
+  const days = data.period.days > 0 ? data.period.days : Math.max(data.daily.length, 1);
+  const busiest = data.daily.reduce<OrderVolumeData["daily"][number] | null>(
+    (best, day) => (day.orders > 0 && (best === null || day.orders > best.orders) ? day : best),
+    null,
+  );
+  return (
+    <>
+      <div className="order-volume__metric">
+        <dt>Daily average</dt>
+        <dd>{formatCount(Math.round(data.total / days))}</dd>
+      </div>
+      <div className="order-volume__metric">
+        <dt>Busiest day</dt>
+        <dd>
+          {busiest === null ? (
+            "None"
+          ) : (
+            <>
+              {formatCount(busiest.orders)}{" "}
+              <span className="order-volume__metric-note">{shortDates.format(new Date(`${busiest.date}T00:00:00Z`))}</span>
+            </>
+          )}
+        </dd>
+      </div>
+    </>
   );
 }

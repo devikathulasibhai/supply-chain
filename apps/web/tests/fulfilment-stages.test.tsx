@@ -413,7 +413,7 @@ describe("OrderVolume and OverviewPage", () => {
     render(<OrderVolumeSection onPeriodShown={onPeriodShown} />);
 
     await waitFor(() => expect(onPeriodShown).toHaveBeenCalledTimes(1));
-    expect(onPeriodShown).toHaveBeenCalledWith({ start: "2018-08-01", end: "2018-08-28", days: 1 });
+    expect(onPeriodShown).toHaveBeenCalledWith({ start: "2018-08-01", end: "2018-08-28", days: 1 }, "2018-10-17");
   });
 
   test("AC-17 order volume: a rejected period does not call onPeriodShown", async () => {
@@ -536,9 +536,60 @@ describe("Overview period filter", () => {
 
     render(<OrderVolumeSection periodFields={false} period={{ start: "2018-08-01", end: "2018-08-28" }} />);
 
-    await screen.findByText("6,493");
+    await screen.findByText("6,493", { selector: ".order-volume__total" });
     expect(screen.queryByLabelText("Start date")).toBeNull();
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/volume?start=2018-08-01&end=2018-08-28");
+  });
+});
+
+describe("Overview period toolbar", () => {
+  test("states the period in words with its days, and marks the 3 months as chosen", async () => {
+    routedFetch();
+    render(<OverviewPage />);
+    const filter = await screen.findByRole("group", { name: "Period" });
+    expect(within(filter).getByText("17 July–17 October 2018 · 93 days")).toBeTruthy();
+    const quick = within(filter).getByRole("group", { name: "Quick ranges" });
+    const pressed = within(quick)
+      .getAllByRole("button")
+      .map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
+    expect(pressed).toEqual([
+      ["28 days", "false"],
+      ["3 months", "true"],
+      ["6 months", "false"],
+      ["12 months", "false"],
+    ]);
+  });
+
+  test("a quick range asks for that range up to the latest order date, for all three sections", async () => {
+    const fetchMock = routedFetch();
+    render(<OverviewPage />);
+    const filter = await screen.findByRole("group", { name: "Period" });
+    await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
+
+    fireEvent.click(within(filter).getByRole("button", { name: "6 months" }));
+
+    const query = "?start=2018-04-17&end=2018-10-17";
+    await waitFor(() => expect(volumeRequests(fetchMock)).toContain(`/api/orders/volume${query}`));
+    await waitFor(() => expect(stageRequests(fetchMock)).toContain(`/api/orders/stages${query}`));
+    await waitFor(() =>
+      expect(within(filter).getByRole("button", { name: "6 months" }).getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect((within(filter).getByLabelText("Start date") as HTMLInputElement).value).toBe("2018-04-17");
+  });
+
+  test("the chosen quick range asks for nothing new; a custom date leaves none chosen", async () => {
+    const fetchMock = routedFetch();
+    render(<OverviewPage />);
+    const filter = await screen.findByRole("group", { name: "Period" });
+    await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
+    const before = volumeRequests(fetchMock).length;
+
+    fireEvent.click(within(filter).getByRole("button", { name: "3 months" }));
+    expect(volumeRequests(fetchMock)).toHaveLength(before);
+
+    fireEvent.change(within(filter).getByLabelText("Start date"), { target: { value: "2018-08-01" } });
+    await waitFor(() => expect(within(filter).getByText("1 August–17 October 2018 · 78 days")).toBeTruthy());
+    expect(within(filter).queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });
 

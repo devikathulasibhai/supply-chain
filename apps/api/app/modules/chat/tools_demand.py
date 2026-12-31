@@ -1,5 +1,7 @@
 """The demand agent's tools, over ``demand.service`` (recorded units) and ``outlook.service``
-(the fixed 28-day forecast). The AI-run demand agent of the overview is never called here."""
+(the fixed 28-day forecast). ``get_expected_demand`` reads ``outlook.category_forecast``, the
+numbers the overview's demand agent explains, so both give the same figures; the AI part of
+that agent (its explanation) is never run here."""
 
 import sqlite3
 from typing import Any
@@ -78,35 +80,47 @@ def _category(db: sqlite3.Connection, args: Any) -> list[Figure]:
 
 
 def _forecast(db: sqlite3.Connection, args: Any) -> list[Figure]:
-    check_keys(args, set())
+    """The overview's "Expected demand" numbers: ``outlook.category_forecast``, which the
+    overview's section and its demand agent show, so the chatbot gives the same figures."""
+    args = check_keys(args, {"category", "customer_state"})
+    category, state = args["category"], args["customer_state"]
+    if not isinstance(category, str) or not isinstance(state, str):
+        raise ToolInputError("category and customer_state must be text; use an empty text for all.")
+    state = state.strip().upper()
+    if state and not (len(state) == 2 and state.isalpha()):
+        raise ToolInputError("customer_state must be a two-letter state such as SP, or empty for all.")
     try:
-        found = outlook.outlook(db)
-    except outlook.OutlookError as exc:
+        key = demand.resolve_category_key(db, category) if category.strip() else None
+        found = outlook.category_forecast(db, outlook.Scope(customer_state=state or None, category=key))
+    except demand.CategoryNotFound as exc:
+        raise ToolInputError("There is no such product category. Use an English name such as "
+                             "bed_bath_table, or uncategorised.") from exc
+    except (outlook.OutlookError, demand.DemandError, sqlite3.Error) as exc:
         raise ToolDataError() from exc
     figures = [
         date_figure("as_of", "Forecast made on (the data date)", found.data_date),
+        date_figure("ordered_start", "Units ordered: first day", found.ordered_period.start),
+        date_figure("ordered_end", "Units ordered: last day (the data date)", found.ordered_period.end),
         date_figure("period_start", "Forecast: first day", found.period.start),
         date_figure("period_end", "Forecast: last day", found.period.end),
-        count_figure("last_28_units", "Recorded units in the 28 days up to the data date", found.last_28_total),
+        text_figure("method", "Forecast method", found.method_label),
+        count_figure("last_28_units", "Units ordered in the 28 days up to the data date", found.units_ordered),
+        count_figure("units", "Forecast: units expected in the 28 days (all categories)", found.expected),
+        count_figure("categories", "Categories with units in the 56 days to the data date", len(found.categories)),
+        count_figure("low_confidence", "Categories with low confidence (fewer than "
+                                       f"{found.low_confidence_units} units in the 56 days)",
+                     sum(row.confidence == "low" for row in found.categories)),
     ]
-    estimate = found.estimate
-    if estimate is None:
-        return [*figures, text_figure("status", "Forecast", "too few sales to forecast")]
-    figures += [
-        count_figure("units", "Forecast: units expected in the 28 days", estimate.total),
-        count_figure("low", "Forecast: low end of the likely range", estimate.low),
-        count_figure("high", "Forecast: high end of the likely range", estimate.high),
-        text_figure("method", "Forecast method", estimate.method_label),
-        text_figure("uncertain", "Forecast is uncertain (average error of a fifth or more)",
-                    "yes" if estimate.uncertain else "no"),
-    ]
-    if estimate.accuracy is not None:
+    if state:
+        figures.append(text_figure("customer_state", "Customer state", state))
+    for n, row in enumerate(found.categories[:MAX_LISTED], start=1):
+        base = f"category_{n}"
         figures += [
-            percent_figure("average_error_percent", "Forecast: average error in weekly past tests",
-                           estimate.accuracy.average_error_percent),
-            count_figure("ranges_held", "Forecast: past tests where the actual units fell in the range",
-                         estimate.accuracy.ranges_held),
-            count_figure("tests", "Forecast: past tests made", estimate.accuracy.tests),
+            text_figure(f"{base}_name", f"Category {n} by expected demand", row.name),
+            count_figure(f"{base}_units_ordered", f"{row.name}: units ordered in the 28 days", row.units_ordered),
+            count_figure(f"{base}_expected", f"{row.name}: forecast units in the 28 days", row.expected),
+            percent_figure(f"{base}_percent", f"{row.name}: share of the forecast", row.percent),
+            text_figure(f"{base}_confidence", f"{row.name}: confidence", row.confidence),
         ]
     return figures
 
@@ -149,12 +163,20 @@ DEMAND_TOOLS = (
                                                         "bed_bath_table, or uncategorised."}},
          _category),
     Tool("get_expected_demand", "forecast",
-         "The FORECAST of units for the 28 days after the data date, with a likely range and its "
-         "error in past tests. A fixed method; this is an estimate, not recorded sales.",
-         {}, _forecast,
+         "The FORECAST of units for the 28 days after the data date, in total and for the product "
+         "categories with the highest expected demand, each with its units ordered, share and "
+         "confidence: the same numbers as the overview's Expected demand section. A fixed "
+         "method; this is an estimate, not recorded sales.",
+         {"category": {"type": "string", "description": "English category name, such as "
+                                                        "bed_bath_table, or uncategorised; empty "
+                                                        "for all categories."},
+          "customer_state": {"type": "string", "description": "Two-letter customer state such as "
+                                                              "SP; empty for all states."}},
+         _forecast,
          notice="Expected demand is a forecast from the recent average, not recorded sales.",
          note="Every figure labelled Forecast is an estimate: always call it a forecast. The "
-              "forecast covers 28 days, not a calendar month."),
+              "forecast covers 28 days, not a calendar month. The total is the sum of the "
+              "categories. Low confidence means a category had too little sales history."),
     Tool("get_demand_change", "change",
          "The largest rises and falls in units between the last 28 days and the 28 before, by "
          "product category or by customer state.",

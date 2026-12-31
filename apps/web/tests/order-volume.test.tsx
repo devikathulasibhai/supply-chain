@@ -3,6 +3,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import App from "../src/App.tsx";
 import {
   threeMonthsEndingOn,
+  daysEndingOn,
+  daysInPeriod,
+  monthsEndingOn,
   fetchOrderVolume,
   formatChange,
   formatCount,
@@ -386,6 +389,31 @@ describe("OrderVolume", () => {
     expect(figure("Orders placed")).toBe("0");
   });
 
+  test("the daily average and the busiest day sit beside the total", async () => {
+    await renderLoaded(jsonResponse(200, volume()));
+    // 1,643 orders over 3 days; the busiest is 24 November with 1,176.
+    expect(figure("Daily average")).toBe("548");
+    expect(figure("Busiest day")).toBe("1,176 24 Nov 2017");
+  });
+
+  test("with no orders: an average of 0 and no busiest day", async () => {
+    await renderLoaded(jsonResponse(200, volume({
+      total: 0,
+      previous_total: 0,
+      change_percent: null,
+      daily: volume().daily.map((day) => ({ ...day, orders: 0 })),
+    })));
+    expect(figure("Daily average")).toBe("0");
+    expect(figure("Busiest day")).toBe("None");
+  });
+
+  test("the daily figures are not shown before the first answer", () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(() => new Promise<Response>(() => {})));
+    render(<OrderVolumeSection />);
+    expect(screen.queryByText("Daily average")).toBeNull();
+    expect(screen.queryByText("Busiest day")).toBeNull();
+  });
+
   test("the change from the previous period is not shown", async () => {
     const { container } = await renderLoaded(jsonResponse(200, volume({ change_percent: 64.3 })));
     expect(screen.queryByText("Change from previous period")).toBeNull();
@@ -505,6 +533,24 @@ describe("OverviewPage", () => {
 });
 
 // --- the overview's default period and the chart's legend, axes and hover note ----------
+
+describe("quick-range helpers", () => {
+  test("daysEndingOn counts the end day in", () => {
+    expect(daysEndingOn("2026-10-17", 28)).toEqual({ start: "2026-09-20", end: "2026-10-17" });
+    expect(daysEndingOn("2026-03-01", 2)).toEqual({ start: "2026-02-28", end: "2026-03-01" });
+  });
+
+  test("monthsEndingOn follows the 3-month rule for any number of months", () => {
+    expect(monthsEndingOn("2026-10-17", 6)).toEqual({ start: "2026-04-17", end: "2026-10-17" });
+    expect(monthsEndingOn("2026-10-17", 12)).toEqual({ start: "2025-10-17", end: "2026-10-17" });
+    expect(monthsEndingOn("2026-08-31", 6)).toEqual({ start: "2026-02-28", end: "2026-08-31" });
+  });
+
+  test("daysInPeriod includes both ends", () => {
+    expect(daysInPeriod({ start: "2026-07-17", end: "2026-10-17" })).toBe(93);
+    expect(daysInPeriod({ start: "2026-10-17", end: "2026-10-17" })).toBe(1);
+  });
+});
 
 describe("threeMonthsEndingOn", () => {
   test("ends on the latest order date and starts on the same day 3 months earlier", () => {

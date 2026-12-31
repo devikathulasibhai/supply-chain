@@ -147,12 +147,48 @@ describe("AtRiskOrdersCard", () => {
     expect(navigate).toHaveBeenCalledWith("/risks");
   });
 
+  test("the card shows the orders by level, as a bar and in words, and the orders already overdue", async () => {
+    stubSummary(json(SUMMARY));
+    const { container } = render(<AtRiskOrdersCard />);
+    await screen.findByRole("link", { name: /orders at risk/ });
+
+    const legend = within(card()).getByRole("list", { name: "Orders by risk level" });
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "High 75",
+      "Medium 543",
+      "Low 54",
+    ]);
+    // The bar is in proportion to the counts, and only repeats the words, so it is hidden from screen readers.
+    const segments = [...container.querySelectorAll<HTMLElement>(".risk-card__segment")];
+    expect(segments.map((segment) => segment.style.flexGrow)).toEqual(["75", "543", "54"]);
+    expect(segments[0].parentElement?.getAttribute("aria-hidden")).toBe("true");
+
+    const overdue = within(card()).getByText("Already overdue");
+    expect(overdue.nextElementSibling?.textContent).toBe(String(SUMMARY.overdue_orders));
+    // The total stays the only link.
+    expect(within(card()).getAllByRole("link")).toHaveLength(1);
+  });
+
+  test("a level with no orders has no bar segment but still reads 0", async () => {
+    stubSummary(json({ ...SUMMARY, at_risk_orders: 597, levels: [
+      { level: "High", orders: 0 },
+      { level: "Medium", orders: 543 },
+      { level: "Low", orders: 54 },
+    ] }));
+    const { container } = render(<AtRiskOrdersCard />);
+    await screen.findByRole("link", { name: /orders at risk/ });
+    expect(container.querySelectorAll(".risk-card__segment")).toHaveLength(2);
+    expect(within(card()).getByText("High").textContent).toBe("High 0");
+  });
+
   test("AC-65: no orders at risk: the card reads No orders at risk with no link", async () => {
     stubSummary(json(EMPTY));
     render(<AtRiskOrdersCard />);
 
     expect(await within(card()).findByText("No orders at risk")).toBeTruthy();
     expect(within(card()).queryByRole("link")).toBeNull();
+    expect(within(card()).queryByText("Already overdue")).toBeNull();
+    expect(within(card()).queryByRole("list")).toBeNull();
     expect(within(card()).queryByText(/^Estimate · as of/)).toBeNull();
   });
 

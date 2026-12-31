@@ -1,41 +1,55 @@
-// Expected demand: the GET /api/demand/outlook and POST /api/demand/outlook/agent contracts
-// (spec OV-08 §6.1, §8) and their display formats (spec §6.2). The date and count formats
-// are OV-07's, imported unchanged, so a date or a count reads the same in both sections.
+// Expected demand: GET /api/demand/outlook/categories (the numbers) and
+// POST /api/demand/outlook/agent (the same numbers with the demand agent's explanation).
+// The server works out every number; the AI only explains them. The date and count formats
+// are OV-07's, so a date or a count reads the same across the overview.
 
-import { formatCount, formatLongDate, formatRange, type DailyUnits, type DateRange } from "../demand/api.ts";
+import { categoryHref, formatCount, formatLongDate, formatRange, type DateRange } from "../demand/api.ts";
 
-export { formatCount, formatLongDate, formatRange };
-export type { DailyUnits, DateRange };
+export { categoryHref, formatCount, formatLongDate, formatRange };
+export type { DateRange };
 
-export interface Accuracy {
-  /** One decimal; shown as a whole percent. */
-  average_error_percent: number;
-  ranges_held: number;
-  tests: number;
+export type Confidence = "normal" | "low";
+
+export interface CategoryExpected {
+  /** The stored category name, or "uncategorised". */
+  key: string;
+  /** The English name when there is one, else the stored name, else "Uncategorised". */
+  name: string;
+  /** The 28 days ending on the data date. */
+  units_ordered: number;
+  /** The 28 days after the data date. */
+  expected: number;
+  /** expected / the total expected × 100, one decimal. */
+  percent: number;
+  /** "low" with too little sales history (fewer than `low_confidence_units` in 56 days). */
+  confidence: Confidence;
+  history_units: number;
 }
 
-export interface Estimate {
+export interface CategoryOption {
+  key: string;
+  name: string;
+}
+
+export interface CategoryForecast {
+  data_date: string;
+  /** The units ordered: the 28 days ending on the data date. */
+  ordered_period: DateRange;
+  /** The expected demand: the 28 days after the data date. */
+  period: DateRange;
   method: string;
   method_label: string;
-  total: number;
-  low: number;
-  high: number;
-  /** Null with fewer than 4 test dates: low = high = total then (spec §7.3). */
-  accuracy: Accuracy | null;
-  uncertain: boolean;
-}
-
-export interface Outlook {
-  data_date: string;
-  /** D+1 … D+28. */
-  period: DateRange;
-  enough_sales: boolean;
-  last_28_total: number;
-  /** The 56 days ending on D. */
-  recorded: DailyUnits[];
-  /** D+1 … D+28, summing to estimate.total; empty with too few sales. */
-  expected: DailyUnits[];
-  estimate: Estimate | null;
+  customer_state: string | null;
+  category: string | null;
+  /** The sum of the categories' units ordered. */
+  units_ordered: number;
+  /** The sum of the categories' expected demand. */
+  expected: number;
+  low_confidence_units: number;
+  /** Highest expected demand first. */
+  categories: CategoryExpected[];
+  customer_states: string[];
+  category_options: CategoryOption[];
 }
 
 export interface AgentFigure {
@@ -45,59 +59,68 @@ export interface AgentFigure {
   display: string;
 }
 
-export type AgentStatus = "ready" | "no_better_estimate" | "no_estimate";
+export type ExplanationStatus = "ready" | "no_explanation" | "unavailable" | "too_few_sales";
 
 export interface DemandAgentResult {
-  status: AgentStatus;
-  standard: { method: string; choosing_error_percent: number | null } | null;
-  estimate: Estimate | null;
+  status: ExplanationStatus;
+  forecast: CategoryForecast;
   explanation: string | null;
+  /** The explanation with every figure filled in by the server. */
   explanation_text: string | null;
   figures: AgentFigure[] | null;
-  /** In words, built by the server from the lookups made (intent BR125). */
   checks: string[];
 }
 
-/** What the UI needs to know about a failure; it never shows the server's message (spec §8). */
-export type OutlookErrorKind = "unavailable" | "too_few";
+/** The section's filters; an empty string means "All". */
+export interface ExpectedDemandFilters {
+  customer_state: string;
+  category: string;
+}
 
+export const NO_FILTERS: ExpectedDemandFilters = { customer_state: "", category: "" };
+
+/** The UI never shows the server's message (spec §8). */
 export class OutlookError extends Error {
-  readonly kind: OutlookErrorKind;
-
-  constructor(kind: OutlookErrorKind) {
-    super(kind);
+  constructor() {
+    super("unavailable");
     this.name = "OutlookError";
-    this.kind = kind;
   }
 }
 
-const OUTLOOK_URL = "/api/demand/outlook";
+const CATEGORIES_URL = "/api/demand/outlook/categories";
 const AGENT_URL = "/api/demand/outlook/agent";
 
-/**
- * Fetch the standard estimate. Never uses the AI.
- *
- * Rejects with OutlookError("unavailable") for any failure, and rethrows an abort unchanged.
- */
-export async function fetchOutlook(signal?: AbortSignal): Promise<Outlook> {
-  const { response, body } = await request(OUTLOOK_URL, { signal });
-  if (response.ok && isOutlook(body)) return body;
-  throw new OutlookError("unavailable");
+/** The query string for the filters: only the ones set. */
+export function filterQuery(filters: ExpectedDemandFilters): string {
+  const params = new URLSearchParams();
+  if (filters.customer_state !== "") params.set("customer_state", filters.customer_state);
+  if (filters.category !== "") params.set("category", filters.category);
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+}
+
+/** The numbers for the filters. Never uses the AI. Rejects with OutlookError; an abort is rethrown. */
+export async function fetchCategoryForecast(
+  filters: ExpectedDemandFilters,
+  signal?: AbortSignal,
+): Promise<CategoryForecast> {
+  const { response, body } = await request(`${CATEGORIES_URL}${filterQuery(filters)}`, { signal });
+  if (response.ok && isForecast(body)) return body;
+  throw new OutlookError();
 }
 
 /**
- * Run the demand agent once. Called only from "Run demand agent" (intent BR119).
- *
- * Rejects with OutlookError("too_few") for 422 TOO_FEW_SALES, OutlookError("unavailable") for
- * anything else (a wrong-shape body included), and rethrows an abort unchanged.
+ * The demand agent's explanation of the same numbers. An AI failure is not an error: the
+ * answer's `status` says so and its `forecast` still holds the numbers. Rejects with
+ * OutlookError only when the data cannot be read or the answer is unreadable.
  */
-export async function runDemandAgent(signal?: AbortSignal): Promise<DemandAgentResult> {
-  const { response, body } = await request(AGENT_URL, { method: "POST", signal });
+export async function explainExpectedDemand(
+  filters: ExpectedDemandFilters,
+  signal?: AbortSignal,
+): Promise<DemandAgentResult> {
+  const { response, body } = await request(`${AGENT_URL}${filterQuery(filters)}`, { method: "POST", signal });
   if (response.ok && isAgentResult(body)) return body;
-  if (response.status === 422 && errorCode(body) === "TOO_FEW_SALES") {
-    throw new OutlookError("too_few");
-  }
-  throw new OutlookError("unavailable");
+  throw new OutlookError();
 }
 
 async function request(url: string, init: RequestInit): Promise<{ response: Response; body: unknown }> {
@@ -107,7 +130,7 @@ async function request(url: string, init: RequestInit): Promise<{ response: Resp
     return { response, body };
   } catch (error) {
     if (isAbort(error)) throw error;
-    throw new OutlookError("unavailable");
+    throw new OutlookError();
   }
 }
 
@@ -120,73 +143,48 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function errorCode(body: unknown): string | undefined {
-  if (!isRecord(body) || !isRecord(body.detail)) return undefined;
-  return typeof body.detail.code === "string" ? body.detail.code : undefined;
+function isRange(value: unknown): value is DateRange {
+  return isRecord(value) && typeof value.start === "string" && typeof value.end === "string";
 }
 
-function isOutlook(body: unknown): body is Outlook {
+function isRow(value: unknown): value is CategoryExpected {
   return (
-    isRecord(body) &&
-    typeof body.enough_sales === "boolean" &&
-    typeof body.last_28_total === "number" &&
-    Array.isArray(body.recorded) &&
-    Array.isArray(body.expected) &&
-    (body.estimate === null || isRecord(body.estimate))
+    isRecord(value) &&
+    typeof value.key === "string" &&
+    typeof value.name === "string" &&
+    typeof value.units_ordered === "number" &&
+    typeof value.expected === "number" &&
+    typeof value.percent === "number" &&
+    (value.confidence === "normal" || value.confidence === "low")
   );
 }
 
-const STATUSES: readonly string[] = ["ready", "no_better_estimate", "no_estimate"];
+function isForecast(body: unknown): body is CategoryForecast {
+  return (
+    isRecord(body) &&
+    typeof body.data_date === "string" &&
+    isRange(body.period) &&
+    isRange(body.ordered_period) &&
+    typeof body.units_ordered === "number" &&
+    typeof body.expected === "number" &&
+    Array.isArray(body.categories) &&
+    body.categories.every(isRow) &&
+    Array.isArray(body.customer_states) &&
+    Array.isArray(body.category_options)
+  );
+}
+
+const STATUSES: readonly string[] = ["ready", "no_explanation", "unavailable", "too_few_sales"];
 
 function isAgentResult(body: unknown): body is DemandAgentResult {
   if (!isRecord(body) || typeof body.status !== "string" || !STATUSES.includes(body.status)) return false;
-  if (!Array.isArray(body.checks) || !body.checks.every((check) => typeof check === "string")) return false;
-  if (body.status === "ready") {
-    return isRecord(body.estimate) && typeof body.explanation_text === "string";
-  }
-  return true;
+  if (!isForecast(body.forecast)) return false;
+  return body.status !== "ready" || typeof body.explanation_text === "string";
 }
 
 // --- display formats --------------------------------------------------------------------
 
-/** A percentage as a whole number, rounded half up: 16.0 → "16%", 15.5 → "16%". */
-export function formatPercent(value: number): string {
-  return `${Math.round(value)}%`;
-}
-
-/** Intent §11: "Expected units, 1–28 July 2018: 6,750 (likely between 5,392 and 10,369)". */
-export function formatEstimateLine(period: DateRange, estimate: Estimate): string {
-  return `Expected units, ${formatRange(period)}: ${formatCount(estimate.total)} (likely between ${formatCount(
-    estimate.low,
-  )} and ${formatCount(estimate.high)})`;
-}
-
-/** Intent §11: "Units in the 28 days to 30 June 2018: 6,709". */
-export function formatRecentLine(dataDate: string, total: number): string {
-  return `Units in the 28 days to ${formatLongDate(dataDate)}: ${formatCount(total)}`;
-}
-
-/** Intent §11: the accuracy sentence. */
-export function formatAccuracyLine(accuracy: Accuracy): string {
-  return (
-    `In past tests, this method missed the 28-day total by ${formatPercent(accuracy.average_error_percent)} on average. ` +
-    `Its range held the actual total in ${formatCount(accuracy.ranges_held)} of ${formatCount(accuracy.tests)} tests.`
-  );
-}
-
-/** Intent §11: "Agent's estimate: … Method: … Average error in past tests: n%." */
-export function formatAgentLine(estimate: Estimate): string {
-  const error =
-    estimate.accuracy === null
-      ? ""
-      : ` Average error in past tests: ${formatPercent(estimate.accuracy.average_error_percent)}.`;
-  return (
-    `Agent's estimate: ${formatCount(estimate.total)} (likely between ${formatCount(estimate.low)} and ${formatCount(estimate.high)}).` +
-    ` Method: ${estimate.method_label}.${error}`
-  );
-}
-
-/** A chart day's readout, e.g. "1 July 2018: 198 units, estimate". */
-export function formatOutlookDay(day: DailyUnits, kind: "recorded" | "estimate"): string {
-  return `${formatLongDate(day.date)}: ${formatCount(day.units)} ${day.units === 1 ? "unit" : "units"}, ${kind}`;
+/** A share with one decimal, as the server rounds it: 10.9 → "10.9%". */
+export function formatShare(percent: number): string {
+  return `${percent.toFixed(1)}%`;
 }
