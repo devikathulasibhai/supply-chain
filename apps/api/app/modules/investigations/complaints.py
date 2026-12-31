@@ -241,9 +241,10 @@ def search(
 
 # --- the lookup itself (spec §6.5, §6.6, §7 step 3a; BR93–BR96; T24) ---------------------------
 
-# Spec §13 OQ-24: a fixed Portuguese text naming delivery problems; it holds no data.
-QUERY_TEXT = ("entrega atrasada, produto não chegou, pedido não recebido, atraso na entrega, "
-              "produto danificado ou errado")
+# Spec §13 OQ-24: a fixed text naming delivery problems; it holds no data. In English, the
+# language of the review comments since they were translated.
+QUERY_TEXT = ("late delivery, the product did not arrive, order not received, delivery delay, "
+              "damaged or wrong product")
 MAX_WAIT_SECONDS = 5.0  # spec §13 OQ-26: each of the embedding and the search
 MAX_COMMENT_CHARS = 300  # spec §6.6: each comment sent to the AI
 

@@ -27,7 +27,7 @@ class DailyUnits(BaseModel):
 
 
 class CategoryRef(BaseModel):
-    # The stored Portuguese category name, or "uncategorised" (spec §13 OQ-04).
+    # The stored category name (English since the data was translated), or "uncategorised" (spec §13 OQ-04).
     key: str
     # The English name as stored, else the stored name, else "Uncategorised".
     name: str

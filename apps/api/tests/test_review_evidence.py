@@ -134,6 +134,13 @@ def test_dates_prices_and_short_numbers_are_kept(text):
         "Muito Bom produto, recomendo",
         "ENTREGUE POR JOAO SILVA",
         "ÓTIMO PRODUTO CHEGOU ANTES",
+        # The comments are now in English: the same rules in English.
+        "Hello, my name is Ana and the product did not arrive",
+        "My name's carlos, I liked it",
+        "I'm called beatriz and it came late",
+        "I was helped by Mrs. Helena very well",
+        "It was delivered by Mr Paulo",
+        "Ms. Silva sent it quickly",
     ],
 )
 def test_ac79_a_comment_that_may_name_a_person_is_not_used(text):
@@ -160,7 +167,7 @@ def test_a_blank_comment_is_not_used(text):
 
 
 def test_screening_has_a_version_for_the_index():
-    assert evidence.SCREENING_VERSION == "2"  # spec §13 OQ-12
+    assert evidence.SCREENING_VERSION == "3"  # spec §13 OQ-12, then the English rules
 
 
 # --- T3: candidates (spec §7 step 2; BR60–BR63, BR68; AC-74, AC-77, AC-78) -------------

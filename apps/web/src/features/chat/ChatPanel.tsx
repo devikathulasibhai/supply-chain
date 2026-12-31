@@ -48,7 +48,7 @@ export const QUICK_ACTIONS = [
     key: "stock",
     title: "Inventory",
     detail: "Stock & availability",
-    question: "What is the stock balance of product P0001?",
+    question: "How many units do we have in stock across all sellers?",
   },
 ] as const;
 

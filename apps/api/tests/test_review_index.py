@@ -163,7 +163,7 @@ def test_build_embeds_screened_reviews_in_batches_and_writes_screened_documents(
     assert all("98765" not in text for text in sent)  # the phone number is replaced first
     index = load_index(path, model="m", dimensions=2)
     assert set(index.vectors) == {"a", "b", "c"}
-    assert index.screening_version == "2"  # spec §13 OQ-12
+    assert index.screening_version == "3"  # spec §13 OQ-12, then the English rules
     documents = sorted(p.name for p in (path / "documents").iterdir())
     assert documents == ["a.md", "b.md", "c.md"]  # the comment naming a person has no document
     written = "".join((path / "documents" / name).read_text(encoding="utf-8") for name in documents)

@@ -181,3 +181,29 @@ def test_retail_inventory_checks_source_header(raw_dir, tmp_path):
 
     with pytest.raises(OlistImportError, match="retail_store_inventory.csv"):
         import_olist(raw_dir, tmp_path / "olist.db")
+
+
+def test_geolocation_is_kept_as_one_row_per_zip_prefix(raw_dir, tmp_path):
+    write_csv(
+        raw_dir / "olist_geolocation_dataset.csv",
+        '"geolocation_zip_code_prefix","geolocation_lat","geolocation_lng","geolocation_city","geolocation_state"\n'
+        '"01037",-23.50,-46.60,sao paulo,SP\n'
+        '"01037",-23.60,-46.70,sao paulo,SP\n'
+        '"01037",-23.70,-46.80,são paulo,SP\n'
+        '"99990",-28.00,-52.00,passo fundo,RS\n',
+    )
+    db_path = tmp_path / "olist.db"
+
+    result = import_olist(raw_dir, db_path)
+
+    assert result.loaded["olist_geolocation"] == 2
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT * FROM olist_geolocation ORDER BY 1").fetchall()
+        indexes = [r[1] for r in conn.execute("PRAGMA index_list(olist_geolocation)")]
+        free = conn.execute("PRAGMA freelist_count").fetchone()[0]
+    prefix, lat, lng, city, state = rows[0]
+    assert (prefix, city, state) == ("01037", "sao paulo", "SP")  # the zero kept; the most common city
+    assert lat == pytest.approx(-23.60) and lng == pytest.approx(-46.70)  # the average point
+    assert rows[1] == ("99990", -28.0, -52.0, "passo fundo", "RS")
+    assert indexes == ["ix_olist_geolocation_geolocation_zip_code_prefix"]
+    assert free == 0  # vacuumed: the full table's pages are not left behind

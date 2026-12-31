@@ -142,17 +142,19 @@ function Source({ source }: { source: ReviewSource }) {
       <p className="review-evidence__meta">
         Review {source.review_id} · {formatLongDate(source.answered_on)} · {source.score} of 5 · {match}
       </p>
-      <p className="review-evidence__label">Original (Portuguese)</p>
-      <p className="review-evidence__text" lang="pt">
+      {/* The stored reviews were translated to English once (CLAUDE.md, Data), so the AI's
+          translation is shown only where it differs from the stored text. */}
+      <p className="review-evidence__label">Review (translated from Portuguese)</p>
+      <p className="review-evidence__text" lang="en">
         {source.original_text}
       </p>
-      <p className="review-evidence__label">Translation (AI-generated)</p>
-      {source.translation === null ? (
-        <p className="review-evidence__text review-evidence__text--missing">Translation not available</p>
-      ) : (
-        <p className="review-evidence__text" lang="en">
-          {source.translation}
-        </p>
+      {source.translation !== null && source.translation.trim() !== source.original_text.trim() && (
+        <>
+          <p className="review-evidence__label">AI rewording (AI-generated)</p>
+          <p className="review-evidence__text" lang="en">
+            {source.translation}
+          </p>
+        </>
       )}
     </li>
   );

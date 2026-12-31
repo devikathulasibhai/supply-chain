@@ -74,7 +74,8 @@ LIST_DEFAULT = {"level": None, "risk": None, "customer_state": None, "seller_sta
     ("get_category_demand", {"category": ""}),
     ("get_demand_change", {"by": "seller"}),
     ("get_stock_level", {"product_id": "toy", "store_id": None}),
-    ("get_stock_level", {"product_id": "P0001", "store_id": "store 1"}),
+    ("get_stock_level", {"product_id": "P0001", "store_id": None}),  # the old sample's form
+    ("get_stock_level", {"product_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "store_id": "store 1"}),
     ("get_store_inventory", {"store_id": "S01"}),
 ])
 def test_bad_inputs_are_refused_before_any_data_is_read(db, name, args):
@@ -87,43 +88,48 @@ def test_an_unknown_category_is_refused(db):
         ALL["get_category_demand"].run(db, {"category": "spaceships"})
 
 
-def test_an_unknown_product_or_store_in_the_sample_is_refused(db):
+def test_an_unknown_product_or_seller_is_refused(db):
     with pytest.raises(ToolInputError):
-        ALL["get_stock_level"].run(db, {"product_id": "P0099", "store_id": None})
+        ALL["get_stock_level"].run(db, {"product_id": "ffffffffffffffffffffffffffff0000", "store_id": None})
     with pytest.raises(ToolInputError):
-        ALL["get_store_inventory"].run(db, {"store_id": "S009"})
+        ALL["get_store_inventory"].run(db, {"store_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeee0000"})
 
 
-def test_ids_are_accepted_in_lower_case(db):
-    found = values(ALL["get_stock_level"].run(db, {"product_id": "p0001", "store_id": "s001"}))
-    assert found["product"] == "P0001" and found["store_1_store"] == "S001"
+def test_ids_are_accepted_in_upper_case(db):
+    found = values(ALL["get_stock_level"].run(db, {"product_id": "A1B2C3D4E5F60718293A4B5C6D7E8F90", "store_id": "C3D4E5F60718293A4B5C6D7E8F90A1B2"}))
+    assert found["product"] == "a1b2c3d4e5f60718293a4b5c6d7e8f90" and found["store_1_store"] == "c3d4e5f60718293a4b5c6d7e8f90a1b2"
 
 
 # --- inventory tools (small sample) ----------------------------------------------------------
 
 def test_stock_level_for_every_store_adds_up_and_cites_the_last_recorded_day(db):
-    found = values(ALL["get_stock_level"].run(db, {"product_id": "P0001", "store_id": None}))
+    found = values(ALL["get_stock_level"].run(db, {"product_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "store_id": None}))
     assert found["last_recorded"] == "2026-01-01"
-    assert (found["store_1_store"], found["store_1_stock"]) == ("S001", 200)
-    assert (found["store_2_store"], found["store_2_stock"]) == ("S002", 300)
+    assert (found["store_1_store"], found["store_1_stock"]) == ("c3d4e5f60718293a4b5c6d7e8f90a1b2", 200)
+    assert (found["store_2_store"], found["store_2_stock"]) == ("d4e5f60718293a4b5c6d7e8f90a1b2c3", 300)
     assert found["stock"] == 500
     assert found["store_1_days_of_cover"] == 20.0 and found["store_2_days_of_cover"] is None
 
 
 def test_store_inventory_lists_the_fewest_days_of_cover_first(db):
-    found = values(ALL["get_store_inventory"].run(db, {"store_id": "S001"}))
+    found = values(ALL["get_store_inventory"].run(db, {"store_id": "c3d4e5f60718293a4b5c6d7e8f90a1b2"}))
     assert found["stock"] == 250 and found["products"] == 2
-    assert found["product_1_product"] == "P0002"  # 50 units at 25 a day: 2 days
-    assert found["product_2_product"] == "P0001"
+    assert found["product_1_product"] == "b2c3d4e5f60718293a4b5c6d7e8f90a1"  # 50 units at 25 a day: 2 days
+    assert found["product_2_product"] == "a1b2c3d4e5f60718293a4b5c6d7e8f90"
 
 
-def test_the_overview_names_the_ids_so_the_ai_may_write_them(db):
-    found = ALL["get_inventory_overview"].run(db, {})
-    by_key = {f.key: f for f in found}
-    assert by_key["store_ids"].value == "S001, S002" and by_key["stock"].value == 550
+def test_the_overview_counts_sellers_and_products(db):
+    found = {f.key: f for f in ALL["get_inventory_overview"].run(db, {})}
+    assert (found["stores"].value, found["products"].value, found["stock"].value) == (2, 2, 550)
+    assert "store_ids" not in found  # far too many sellers to list
+    assert "simulated" in ALL["get_inventory_overview"].notice
+
+
+def test_ids_a_tool_gave_may_be_written_as_they_are(db):
+    by_key = {f.key: f for f in ALL["get_stock_level"].run(db, {"product_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "store_id": None})}
     # IDs a tool gave may be written as they are; other digits may not.
-    assert check_text("Stores S001 and S002 hold {stock} units.", by_key) is None
-    assert check_text("Store S003 holds {stock} units.", by_key) == "digit"
+    assert check_text("Seller c3d4e5f60718293a4b5c6d7e8f90a1b2 holds {stock} units.", by_key) is None
+    assert check_text("Seller 9999aaaa9999aaaa9999aaaa9999aaaa holds {stock} units.", by_key) == "digit"
 
 
 def test_an_empty_sample_is_a_data_error(tmp_path):
@@ -182,7 +188,7 @@ def test_demand_trend_matches_the_service(real):
 @real_data
 def test_category_demand_accepts_the_english_name_and_matches_the_service(real):
     found = values(ALL["get_category_demand"].run(real, {"category": "Bed Bath Table"}))
-    expected = demand.category_demand(real, "cama_mesa_banho")
+    expected = demand.category_demand(real, "bed_bath_table")
     assert found["category"] == "bed_bath_table"
     assert (found["units"], found["previous_units"]) == (expected.total, expected.previous_total)
 
@@ -203,7 +209,7 @@ def test_the_forecast_gives_the_overview_section_numbers(real):
 @real_data
 def test_the_forecast_takes_the_section_filters(real):
     found = values(ALL["get_expected_demand"].run(real, {"category": "Bed Bath Table", "customer_state": "rj"}))
-    section = outlook.category_forecast(real, outlook.Scope(customer_state="RJ", category="cama_mesa_banho"))
+    section = outlook.category_forecast(real, outlook.Scope(customer_state="RJ", category="bed_bath_table"))
     assert found["units"] == section.expected and found["customer_state"] == "RJ"
     assert found["category_1_name"] == "bed_bath_table"
 
@@ -227,17 +233,21 @@ def test_demand_change_matches_the_breakdown(real):
 
 @real_data
 def test_stock_level_matches_the_inventory_service(real):
-    found = values(ALL["get_stock_level"].run(real, {"product_id": "P0001", "store_id": None}))
-    sample, stock = inventory.stock_levels(real, product_id="P0001")
-    assert found["last_recorded"] == sample.last_date.isoformat() == "2026-01-01"
+    product = inventory.sample(real).products[0]
+    found = values(ALL["get_stock_level"].run(real, {"product_id": product, "store_id": None}))
+    sample, stock = inventory.stock_levels(real, product_id=product)
+    # The generated inventory runs past the data date; the last day used is the data date.
+    assert found["last_recorded"] == sample.last_date.isoformat() == "2026-06-30"
     assert found["stock"] == sum(r.inventory_level for r in stock)
     assert found["store_1_stock"] == stock[0].inventory_level
 
 
 @real_data
 def test_resolve_category_key(real):
-    assert demand.resolve_category_key(real, "cama_mesa_banho") == "cama_mesa_banho"
-    assert demand.resolve_category_key(real, "BED_BATH_TABLE") == "cama_mesa_banho"
+    # The stored names are English since the data was translated (CLAUDE.md, Data).
+    assert demand.resolve_category_key(real, "bed_bath_table") == "bed_bath_table"
+    assert demand.resolve_category_key(real, "BED_BATH_TABLE") == "bed_bath_table"
+    assert demand.resolve_category_key(real, "Bed Bath Table") == "bed_bath_table"
     assert demand.resolve_category_key(real, "uncategorised") == demand.UNCATEGORISED_KEY
     with pytest.raises(demand.CategoryNotFound):
         demand.resolve_category_key(real, "spaceships")
