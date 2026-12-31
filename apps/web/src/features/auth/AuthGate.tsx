@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import LoginPage from "../../pages/LoginPage.tsx";
 import { fetchSession, logout, type SessionState } from "./api.ts";
 import { AuthContext } from "./AuthContext.ts";
+import { clearStoredChat } from "../chat/storage.ts";
 
 type State =
   | { status: "checking" }
@@ -32,7 +33,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     logout()
       .catch(() => undefined) // the cookie may already be gone; show sign-in either way
-      .finally(() => setState({ status: "ready", session: { enabled: true, username: null } }));
+      .finally(() => {
+        clearStoredChat(); // the next person to sign in starts with no conversation
+        setState({ status: "ready", session: { enabled: true, username: null } });
+      });
   }, []);
 
   const session = state.status === "ready" ? state.session : null;

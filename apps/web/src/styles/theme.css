@@ -31,6 +31,23 @@
   --color-error: #b42318;
   --color-error-soft: #fdecea;
 
+  /* ORBI, the assistant's chat window: a navy header over a white body. */
+  --color-orbi-header-bg: var(--color-sidebar-bg); /* rgb(16 33 63) */
+  --color-orbi-header-text: var(--color-sidebar-text);
+  --color-orbi-header-text-muted: var(--color-sidebar-text-muted); /* 7.8:1 on the header */
+  --color-orbi-logo-bg: var(--color-sidebar-border);
+  --color-orbi-bg: var(--color-surface); /* white */
+  --color-orbi-surface: var(--color-bg); /* user bubble, input, card hover */
+  --color-orbi-border: var(--color-border);
+  --color-orbi-text: var(--color-text);
+  --color-orbi-text-muted: var(--color-text-muted);
+  --color-orbi-accent: var(--color-primary); /* icons, focus */
+  /* The status dot on the navy header: green "Online", red "Unavailable" */
+  --color-orbi-online: #4ade80;
+  --color-orbi-online-bg: #173323;
+  --color-orbi-offline: #fca5a5;
+  --color-orbi-offline-bg: #3b1a1a;
+
   /* Chart */
   --chart-bar: var(--color-primary);
   --chart-bar-selected: var(--color-text);

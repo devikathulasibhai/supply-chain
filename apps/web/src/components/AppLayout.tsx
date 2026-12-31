@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { useAuth } from "../features/auth/AuthContext.ts";
+import ChatWidget from "../features/chat/ChatWidget.tsx";
 
 interface NavItem {
   label: string;
@@ -10,7 +11,6 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/" },
   { label: "At-risk orders", href: "/risks/orders" },
-  { label: "Assistant", href: "/chat" },
   { label: "Orders" },
   { label: "Products" },
   { label: "Sellers" },
@@ -23,7 +23,10 @@ interface AppLayoutProps {
   children: ReactNode;
 }
 
-/** The app frame: navigation sidebar on the left, header bar and content on the right. */
+/**
+ * The app frame: navigation sidebar on the left, header bar and content on the right, and
+ * the assistant's chat button at the bottom right of every page.
+ */
 export default function AppLayout({ title, children }: AppLayoutProps) {
   const navId = useId();
   // Only matters on small screens, where the menu collapses behind the button (app.css).
@@ -89,6 +92,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
         </header>
         <main className="page-content">{children}</main>
       </div>
+      <ChatWidget />
     </div>
   );
 }

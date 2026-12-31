@@ -1150,191 +1150,462 @@ a:hover {
   background: var(--color-primary-hover);
 }
 
-.chat {
-  display: grid;
-  gap: var(--space-4);
-  max-width: 56rem;
+/* The assistant, ORBI: a round button at the bottom right of every page that opens a small
+   dark window above the page (features/chat/ChatWidget.tsx and ChatPanel.tsx). */
+.chat-widget {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3);
+  pointer-events: none; /* only the button and the window take clicks */
 }
 
-.chat__top {
-  display: flex;
-  flex-wrap: wrap;
+.chat-widget__toggle,
+.chat-widget__window {
+  pointer-events: auto;
+}
+
+.chat-widget__toggle {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  padding: 0;
+  border: 1px solid var(--color-orbi-logo-bg);
+  border-radius: 50%;
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+  box-shadow: 0 6px 16px rgb(16 33 63 / 30%);
+  cursor: pointer;
+}
+
+.chat-widget__toggle:hover,
+.chat-widget__toggle[aria-expanded="true"] {
+  background: var(--color-orbi-logo-bg);
+}
+
+.chat-widget__mark {
+  display: block;
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.chat-widget__toggle:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.chat-widget__window {
+  display: flex;
+  width: min(27rem, calc(100vw - 2 * var(--space-5)));
+  height: min(44rem, calc(100vh - 3.75rem - 3 * var(--space-5)));
+  overflow: hidden;
+  border: 1px solid var(--color-orbi-border);
+  border-radius: 1.5rem;
+  background: var(--color-orbi-bg);
+  box-shadow: 0 12px 32px rgb(16 33 63 / 22%);
+}
+
+.chat-widget__window[hidden] {
+  display: none;
+}
+
+/* --- ORBI's window ---------------------------------------------------------------------- */
+
+.orbi {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-orbi-bg);
+  color: var(--color-orbi-text);
+  font-size: var(--font-size-sm);
+}
+
+.orbi p {
+  margin: 0;
+}
+
+.orbi button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.orbi button:focus-visible,
+.orbi summary:focus-visible {
+  outline: 2px solid var(--color-orbi-accent);
+  outline-offset: 2px;
+}
+
+.orbi__header {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__header button:focus-visible {
+  outline-color: var(--color-orbi-header-text);
+}
+
+.orbi__brand {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.chat__samples-heading {
-  margin: 0 0 var(--space-2);
-  font-weight: 600;
+.orbi__logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0.7rem;
+  border-radius: 1rem;
+  background: var(--color-orbi-logo-bg);
+  color: var(--color-orbi-header-text);
 }
 
-.chat__sample-list {
+.orbi__name-block {
+  min-width: 0;
+}
+
+.orbi__name {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.orbi__role {
+  color: var(--color-orbi-header-text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.orbi__header-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
+}
+
+.orbi__status {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline: var(--space-1);
+  border-radius: 50%;
+}
+
+.orbi__status--online {
+  background: var(--color-orbi-online);
+  box-shadow: 0 0 0 3px var(--color-orbi-online-bg);
+}
+
+.orbi__status--offline {
+  background: var(--color-orbi-offline);
+  box-shadow: 0 0 0 3px var(--color-orbi-offline-bg);
+}
+
+.orbi__icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__icon-button:hover {
+  background: var(--color-orbi-logo-bg);
+}
+
+.orbi__headline {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.orbi__tagline {
+  color: var(--color-orbi-header-text-muted);
+}
+
+.orbi__body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-5);
+  overflow-y: auto;
+}
+
+.orbi__message {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.orbi__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.orbi__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0.4rem;
+  border-radius: 50%;
+  background: var(--color-orbi-header-bg);
+  color: var(--color-orbi-header-text);
+}
+
+.orbi__meta-name {
+  font-weight: 700;
+}
+
+.orbi__time {
+  margin-left: auto;
+  color: var(--color-orbi-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.orbi__text {
+  font-size: var(--font-size-base);
+  white-space: pre-wrap;
+}
+
+.orbi__ai {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-orbi-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-orbi-text-muted);
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+
+.orbi__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.chat__sample {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-soft);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.chat__sample:hover {
-  border-color: var(--color-primary);
-}
-
-.chat__sample:focus-visible,
-.chat__input:focus-visible {
-  border-color: var(--color-primary);
-  outline: 2px solid var(--color-primary-soft);
-  outline-offset: 0;
-}
-
-.chat__log {
+.orbi__action {
   display: grid;
-  gap: var(--space-3);
-  max-height: 60vh;
-  overflow-y: auto;
+  justify-items: start;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--color-orbi-border);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--color-orbi-text);
+  text-align: left;
 }
 
-.chat__log:empty {
+.orbi__action:hover {
+  border-color: var(--color-orbi-accent);
+  background: var(--color-orbi-surface);
+}
+
+.orbi__action-icon {
+  margin-bottom: 0.125rem;
+  color: var(--color-orbi-accent);
+}
+
+.orbi__action-title {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+
+.orbi__action-detail {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__log {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.orbi__log:empty {
   display: none;
 }
 
-.chat__message {
-  display: grid;
-  gap: var(--space-2);
+.orbi__message--user {
+  justify-items: end;
+}
+
+.orbi__bubble {
   max-width: 85%;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.chat__message--user {
-  justify-self: end;
-  border-color: var(--color-primary-soft);
-  background: var(--color-primary-soft);
-}
-
-.chat__message--assistant {
-  justify-self: start;
-  background: var(--color-bg);
-}
-
-.chat__text {
-  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 1.1rem 1.1rem 0.3rem 1.1rem;
+  background: var(--color-orbi-surface);
+  font-size: var(--font-size-base);
   white-space: pre-wrap;
 }
 
-.chat__agents {
+.orbi__message--user .orbi__time {
+  margin-left: 0;
+}
+
+.orbi__agents {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  color: var(--color-orbi-text-muted);
 }
 
-.chat__agent {
+.orbi__agent {
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-orbi-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
 }
 
-.chat__agent--answered {
+.orbi__agent--answered {
   border-color: var(--color-success);
   color: var(--color-success);
 }
 
-.chat__agent--failed {
+.orbi__agent--failed {
   border-color: var(--color-error);
   color: var(--color-error);
 }
 
-.chat__figures {
-  font-size: var(--font-size-sm);
-}
-
-.chat__figures summary {
-  color: var(--color-text-muted);
+.orbi__figures summary {
+  color: var(--color-orbi-text-muted);
   cursor: pointer;
 }
 
-.chat__figures dl {
+.orbi__figures dl {
   display: grid;
   gap: var(--space-1);
   margin: var(--space-2) 0 0;
 }
 
-.chat__figure {
+.orbi__figure {
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-orbi-border);
 }
 
-.chat__figure dt {
-  color: var(--color-text-muted);
+.orbi__figure dt {
+  color: var(--color-orbi-text-muted);
 }
 
-.chat__figure dd {
+.orbi__figure dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.chat__thinking {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+.orbi__thinking {
+  color: var(--color-orbi-text-muted);
 }
 
-.chat__form {
-  display: grid;
-  gap: var(--space-2);
+.orbi__error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-soft);
+  color: var(--color-error);
 }
 
-.chat__label {
-  font-weight: 600;
+.orbi__form {
+  padding: var(--space-2) var(--space-5) var(--space-4);
 }
 
-.chat__row {
+.orbi__input-pill {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--color-orbi-surface);
 }
 
-.chat__input {
+.orbi__input-pill:focus-within {
+  border-color: var(--color-orbi-accent);
+}
+
+.orbi__input {
   flex: 1;
   min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  max-height: 6rem;
+  padding: var(--space-2) 0;
+  border: none;
+  background: transparent;
+  color: var(--color-orbi-text);
   font: inherit;
-  resize: vertical;
+  font-size: var(--font-size-base);
+  resize: none;
 }
 
-.chat__hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+.orbi__input:focus {
+  outline: none; /* the pill shows focus */
+}
+
+.orbi__input::placeholder {
+  color: var(--color-orbi-text-muted);
+}
+
+.orbi__send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-orbi-text);
+}
+
+.orbi__send:hover:not(:disabled) {
+  color: var(--color-orbi-accent);
+}
+
+.orbi__send:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 
 @media (max-width: 48rem) {
-  .chat__message {
-    max-width: 100%;
+  .chat-widget {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+
+  .chat-widget__window {
+    width: calc(100vw - 2 * var(--space-4));
+    height: calc(100vh - 3.75rem - 3 * var(--space-4));
   }
 }
 

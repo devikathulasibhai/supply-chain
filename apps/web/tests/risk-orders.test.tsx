@@ -449,7 +449,6 @@ describe("app", () => {
     expect(menu.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Dashboard",
       "At-risk orders",
-      "Assistant", // added by the chatbot, after the pages that exist
       "Orders",
       "Products",
       "Sellers",
