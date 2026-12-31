@@ -25,6 +25,13 @@ interface OrderVolumeProps {
   period?: Period;
   /** With periodFields false: called when the API rejects `period` (start after end). */
   onPeriodRejected?: () => void;
+  /**
+   * The period to show when none is chosen, worked out from the latest order date in the
+   * data; without it, the server's default period is shown.
+   */
+  defaultPeriod?: (latestOrderDate: string) => Period;
+  /** Called when the order volumes cannot be loaded. */
+  onUnavailable?: () => void;
 }
 
 /** The order-volume section of the overview (spec §6.2). */
@@ -33,6 +40,8 @@ export default function OrderVolume({
   periodFields = true,
   period,
   onPeriodRejected,
+  defaultPeriod,
+  onUnavailable,
 }: OrderVolumeProps = {}) {
   // undefined: the default period, chosen by the server. Used only with its own fields.
   const [ownRequested, setRequested] = useState<Period | undefined>(undefined);
@@ -48,6 +57,10 @@ export default function OrderVolume({
   periodShown.current = onPeriodShown;
   const periodRejected = useRef(onPeriodRejected);
   periodRejected.current = onPeriodRejected;
+  const defaultRule = useRef(defaultPeriod);
+  defaultRule.current = defaultPeriod;
+  const unavailable = useRef(onUnavailable);
+  unavailable.current = onUnavailable;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,7 +68,17 @@ export default function OrderVolume({
     setStatus("loading");
     const requested = start === undefined || end === undefined ? undefined : { start, end };
 
-    fetchOrderVolume(requested, controller.signal).then(
+    const rule = defaultRule.current;
+    // No period chosen yet: ask the API for the latest order date (its default answer carries
+    // it), then load the default period from it. The first answer is never shown.
+    const load =
+      requested === undefined && rule
+        ? fetchOrderVolume(undefined, controller.signal).then((first) =>
+            fetchOrderVolume(rule(first.latest_order_date), controller.signal),
+          )
+        : fetchOrderVolume(requested, controller.signal);
+
+    load.then(
       (result) => {
         if (!current) return;
         setData(result);
@@ -73,6 +96,7 @@ export default function OrderVolume({
           // Aborts only happen after cleanup (current is false), so this is a real failure.
           setData(null);
           setStatus("unavailable");
+          unavailable.current?.();
         }
       },
     );

@@ -369,6 +369,9 @@ function volumeFor(start: string, end: string, total: number): OrderVolume {
 }
 
 const DEFAULT = { start: "2018-09-20", end: "2018-10-17" };
+/** The overview's first period: the 3 months up to the latest order date (2018-10-17). */
+const FIRST_PERIOD = { start: "2018-07-17", end: "2018-10-17" };
+const FIRST_QUERY = `?start=${FIRST_PERIOD.start}&end=${FIRST_PERIOD.end}`;
 
 /**
  * fetch routed by URL: each endpoint answers for the period in its query (or the default).
@@ -380,7 +383,7 @@ function routedFetch() {
     const start = url.searchParams.get("start") ?? DEFAULT.start;
     const end = url.searchParams.get("end") ?? DEFAULT.end;
     const isDefault = !url.searchParams.has("start");
-    const total = start === DEFAULT.start ? 8 : 6_493;
+    const total = start === DEFAULT.start || start === FIRST_PERIOD.start ? 8 : 6_493;
     if (url.pathname === "/api/orders/volume") {
       return jsonResponse(200, { ...volumeFor(start, end, total), is_default_period: isDefault });
     }
@@ -455,14 +458,14 @@ describe("OrderVolume and OverviewPage", () => {
     const fetchMock = routedFetch();
     render(<OverviewPage />);
     await waitFor(() => expect(shownStages()[4]).toEqual(["Cancelled", "8"]));
-    // The default period: one request each, none repeated once the periods match.
-    expect(stageRequests(fetchMock)).toEqual(["/api/orders/stages"]);
+    // The 3 months up to the latest order date: one request, made once the period is known.
+    expect(stageRequests(fetchMock)).toEqual([`/api/orders/stages${FIRST_QUERY}`]);
 
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2018-08-01" } });
 
     await waitFor(() => expect(shownStages()[3]).toEqual(["Delivered", "6,340"]));
     expect(stageRequests(fetchMock)).toEqual([
-      "/api/orders/stages",
+      `/api/orders/stages${FIRST_QUERY}`,
       "/api/orders/stages?start=2018-08-01&end=2018-10-17",
     ]);
     const total = shownStages().reduce((sum, [, count]) => sum + Number(count.replace(/,/g, "")), 0);
@@ -502,7 +505,11 @@ describe("Overview period filter", () => {
 
     await waitFor(() => expect(shownStages()[3]).toEqual(["Delivered", "6,340"]));
     const query = "?start=2018-08-01&end=2018-10-17";
-    expect(volumeRequests(fetchMock)).toEqual(["/api/orders/volume", `/api/orders/volume${query}`]);
+    expect(volumeRequests(fetchMock)).toEqual([
+      "/api/orders/volume",
+      `/api/orders/volume${FIRST_QUERY}`,
+      `/api/orders/volume${query}`,
+    ]);
     expect(stageRequests(fetchMock)).toContain(`/api/orders/stages${query}`);
     await waitFor(() => expect(deliveryRequests(fetchMock)).toContain(`/api/orders/delivery${query}`));
     expect((screen.getByLabelText("Start date") as HTMLInputElement).value).toBe("2018-08-01");
@@ -521,7 +528,7 @@ describe("Overview period filter", () => {
     const filter = screen.getByRole("group", { name: "Period" });
     await within(filter).findByText("The start date must be on or before the end date.");
     expect(shownStages()[4]).toEqual(["Cancelled", "8"]);
-    expect(stageRequests(fetchMock)).toEqual(["/api/orders/stages"]);
+    expect(stageRequests(fetchMock)).toEqual([`/api/orders/stages${FIRST_QUERY}`]);
   });
 
   test("OrderVolume with periodFields false shows no date fields and asks for the given period", async () => {
@@ -532,5 +539,33 @@ describe("Overview period filter", () => {
     await screen.findByText("6,493");
     expect(screen.queryByLabelText("Start date")).toBeNull();
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/orders/volume?start=2018-08-01&end=2018-08-28");
+  });
+});
+
+describe("Overview default period", () => {
+  test("opens on the 3 months up to the latest order date, shown in both date fields", async () => {
+    const fetchMock = routedFetch();
+    render(<OverviewPage />);
+
+    const filter = await screen.findByRole("group", { name: "Period" });
+    expect((within(filter).getByLabelText("Start date") as HTMLInputElement).value).toBe(FIRST_PERIOD.start);
+    expect((within(filter).getByLabelText("End date") as HTMLInputElement).value).toBe(FIRST_PERIOD.end);
+    // The latest order date comes from the API's default answer; the 3 months are then loaded.
+    expect(volumeRequests(fetchMock)).toEqual(["/api/orders/volume", `/api/orders/volume${FIRST_QUERY}`]);
+    await waitFor(() => expect(stageRequests(fetchMock)).toEqual([`/api/orders/stages${FIRST_QUERY}`]));
+  });
+
+  test("when the order volumes fail, the other sections still load the server's default", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/orders/volume")) throw new TypeError("Failed to fetch");
+      if (url.startsWith("/api/orders/stages")) return jsonResponse(200, stages());
+      return jsonResponse(404, { detail: "Not Found" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<OverviewPage />);
+
+    await screen.findByText("Order volumes are not available right now.");
+    await waitFor(() => expect(stageRequests(fetchMock)).toEqual(["/api/orders/stages"]));
   });
 });

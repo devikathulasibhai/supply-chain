@@ -444,7 +444,8 @@ describe("OverviewPage with the demand section", () => {
     const mock = routedOverview(() => json(trend()));
     render(<OverviewPage />);
     await waitFor(() =>
-      expect(mock.mock.calls.map((call) => String(call[0]))).toContain("/api/demand/trend?from=2018-09-20"),
+      // The overview opens on the 3 months up to the latest order date (2018-10-17).
+      expect(mock.mock.calls.map((call) => String(call[0]))).toContain("/api/demand/trend?from=2018-07-17"),
     );
     fireEvent.change(await screen.findByLabelText("Start date"), { target: { value: "2018-01-01" } });
     await waitFor(() =>

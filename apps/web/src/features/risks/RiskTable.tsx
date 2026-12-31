@@ -61,8 +61,10 @@ export default function RiskTable({ orders }: RiskTableProps) {
                     <span className={`risk-level risk-level--${order.level.toLowerCase()}`}>{order.level}</span>
                   </td>
                   <td className="risk-table__number">{order.score}</td>
-                  <td>{formatLongDate(order.promised_date)}</td>
-                  <td className="risk-table__number">{formatDaysLeft(order.days_left)}</td>
+                  <td className="risk-table__nowrap">{formatLongDate(order.promised_date)}</td>
+                  <td className={order.days_left <= 7 ? "risk-table__number risk-table__days--soon" : "risk-table__number"}>
+                    {formatDaysLeft(order.days_left)}
+                  </td>
                   <td>
                     {order.seller === null ? (
                       "—"
@@ -79,7 +81,7 @@ export default function RiskTable({ orders }: RiskTableProps) {
                   </td>
                   <td>{order.customer_state ?? "—"}</td>
                   <td>
-                    <ul className="risk-table__list">
+                    <ul className="risk-table__list risk-table__chips">
                       {matched.map((rule) => (
                         <li key={rule.rule}>{RULE_NAMES[rule.rule]}</li>
                       ))}
@@ -105,9 +107,14 @@ export default function RiskTable({ orders }: RiskTableProps) {
                 {isExpanded && (
                   <tr className="risk-table__reasons">
                     <td colSpan={8} id={reasonsId}>
-                      <RiskReasonList order={order} />
-                      <ReviewEvidence orderId={order.order_id} />
-                      {order.level === "High" && <InvestigationPanel orderId={order.order_id} />}
+                      <div className="risk-detail">
+                        <div className="risk-detail__block">
+                          <h3 className="risk-detail__heading">Why this order is at risk</h3>
+                          <RiskReasonList order={order} />
+                        </div>
+                        <ReviewEvidence orderId={order.order_id} />
+                        {order.level === "High" && <InvestigationPanel orderId={order.order_id} />}
+                      </div>
                     </td>
                   </tr>
                 )}

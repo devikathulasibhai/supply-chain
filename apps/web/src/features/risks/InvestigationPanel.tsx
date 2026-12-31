@@ -74,15 +74,38 @@ export default function InvestigationPanel({ orderId }: InvestigationPanelProps)
   }
 
   return (
-    <section className="investigation" aria-label="Investigation">
-      <button
-        type="button"
-        className="risk-reasons__toggle"
-        onClick={investigate}
-        disabled={state.kind === "running"}
-      >
-        {MESSAGES.investigate}
-      </button>
+    <section className="investigation risk-detail__block" aria-label="Investigation">
+      <div className="risk-detail__head">
+        <div>
+          <h3 className="risk-detail__heading">AI next steps</h3>
+          <p className="risk-detail__hint">
+            An AI agent looks up this order and suggests next steps for you to approve, edit or reject. Nothing is sent
+            and no order is changed.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="action-button action-button--ai"
+          onClick={investigate}
+          disabled={state.kind === "running"}
+          aria-busy={state.kind === "running"}
+        >
+          {state.kind === "running" ? (
+            <span className="action-button__spinner" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <path
+                d="M12 3.5 13.8 9a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L12 20.5 10.2 15A2 2 0 0 0 9 13.8L3.5 12 9 10.2A2 2 0 0 0 10.2 9ZM19 3v4M17 5h4"
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {MESSAGES.investigate}
+        </button>
+      </div>
       {state.kind === "running" && <p role="status">{MESSAGES.running}</p>}
       {state.kind === "error" && <p role="status">{MESSAGES[state.error]}</p>}
       {state.kind === "done" && (

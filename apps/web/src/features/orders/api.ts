@@ -82,6 +82,20 @@ function errorCode(body: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/**
+ * The overview's default period: the 3 months up to the latest order date in the data (not
+ * today: the data has a fixed end). The start is the same day of the month 3 months earlier,
+ * or that month's last day when it is shorter (31 May → 28 or 29 February).
+ */
+export function threeMonthsEndingOn(latestOrderDate: string): Period {
+  const end = new Date(`${latestOrderDate}T00:00:00Z`);
+  const year = end.getUTCFullYear();
+  const month = end.getUTCMonth() - 3; // Date.UTC carries a negative month into the year before
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const start = new Date(Date.UTC(year, month, Math.min(end.getUTCDate(), lastDay)));
+  return { start: start.toISOString().slice(0, 10), end: latestOrderDate };
+}
+
 // --- display formats --------------------------------------------------------------------
 
 const counts = new Intl.NumberFormat("en-GB");

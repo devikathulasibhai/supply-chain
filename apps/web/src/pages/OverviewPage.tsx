@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Period } from "../features/orders/api.ts";
+import { threeMonthsEndingOn, type Period } from "../features/orders/api.ts";
 import DeliveryPerformance from "../features/orders/DeliveryPerformance.tsx";
 import FulfilmentStages from "../features/orders/FulfilmentStages.tsx";
 import OrderVolume from "../features/orders/OrderVolume.tsx";
@@ -11,11 +11,16 @@ import AtRiskOrdersCard from "../features/risks/AtRiskOrdersCard.tsx";
 /** The overview: the sections that summarise the supply chain (spec OV-01, OV-02, OV-03 and OV-13 §6.2). */
 export default function OverviewPage() {
   // One period filter for the three order sections. `requested` is what the filter asked for
-  // (undefined: the server's default period); `period` is what the order-volume section shows,
-  // and the fulfilment (OV-02 BR5) and delivery (OV-03 BR19) sections follow it.
+  // (undefined: the default, the 3 months up to the latest order date); `period` is what the
+  // order-volume section shows, and the fulfilment (OV-02 BR5) and delivery (OV-03 BR19)
+  // sections and the demand chart's start follow it.
   const [requested, setRequested] = useState<Period | undefined>(undefined);
   const [period, setPeriod] = useState<Period | undefined>(undefined);
   const [rejected, setRejected] = useState(false);
+  // The sections that follow the period wait for it, so they never first show another range;
+  // if the order volumes cannot be loaded, they load the server's default period as before.
+  const [volumeFailed, setVolumeFailed] = useState(false);
+  const followersReady = period !== undefined || volumeFailed;
 
   return (
     <>
@@ -32,15 +37,17 @@ export default function OverviewPage() {
         period={requested}
         onPeriodShown={setPeriod}
         onPeriodRejected={() => setRejected(true)}
+        defaultPeriod={threeMonthsEndingOn}
+        onUnavailable={() => setVolumeFailed(true)}
       />
-      <FulfilmentStages period={period} />
-      <DeliveryPerformance period={period} />
+      {followersReady && <FulfilmentStages period={period} />}
+      {followersReady && <DeliveryPerformance period={period} />}
       {/* OV-13: directly under Delivery performance; on the data date, not the period (intent O3). */}
       <AtRiskOrdersCard />
       {/* OV-08: always on the data date; the overview's period does not move it. */}
       <ExpectedDemand />
       {/* OV-07: the period's start only moves the chart's start (intent BR104). */}
-      <DemandTrend from={period?.start} />
+      {followersReady && <DemandTrend from={period?.start} />}
     </>
   );
 }

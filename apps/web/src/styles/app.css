@@ -410,6 +410,142 @@ a:hover {
   stroke: var(--chart-focus);
 }
 
+/* Orders placed (DailyOrdersChart): legend, axes and the hover note. */
+.chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.chart__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart__swatch {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 2px;
+}
+
+.chart__swatch--bar {
+  background: var(--chart-bar);
+}
+
+.chart__swatch--selected {
+  background: var(--chart-bar-selected);
+}
+
+.chart__frame {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: 200px auto auto;
+  column-gap: var(--space-2);
+}
+
+.chart__y-title {
+  grid-row: 1;
+  grid-column: 1;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.chart__y-ticks {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.chart__y-spacer {
+  visibility: hidden;
+}
+
+.chart__y-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  line-height: 1;
+}
+
+.chart__plot {
+  position: relative;
+  grid-row: 1;
+  grid-column: 3;
+  min-width: 0;
+}
+
+.chart__grid {
+  stroke: var(--chart-baseline);
+  stroke-dasharray: 4 4;
+}
+
+.chart__x-ticks {
+  position: relative;
+  grid-row: 2;
+  grid-column: 3;
+  height: 1.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.chart__x-tick {
+  position: absolute;
+  top: var(--space-1);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.chart__x-title {
+  grid-row: 3;
+  grid-column: 3;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.chart__tooltip {
+  position: absolute;
+  z-index: 1;
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.chart__tooltip[data-align="start"] {
+  transform: translateX(-0.5rem);
+}
+
+.chart__tooltip[data-align="end"] {
+  transform: translateX(calc(-100% + 0.5rem));
+}
+
+@media (max-width: 48rem) {
+  .chart__x-tick[data-minor] {
+    display: none;
+  }
+}
+
 .chart__selection {
   min-height: 1.5em;
   margin: var(--space-3) 0 0;
@@ -442,6 +578,12 @@ a:hover {
 }
 
 .risks__estimate {
+  justify-self: start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
   font-weight: 600;
 }
 
@@ -460,10 +602,34 @@ a:hover {
   opacity: 0.6;
 }
 
+/* The filters: one light panel, an even grid of selects, Clear filters at its end. */
+.risks__filter-bar {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
 .risk-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.risk-filters .field select {
+  width: 100%;
+  max-width: none;
+}
+
+.risks__clear {
+  justify-self: end;
+}
+
+.risks__count {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .field select {
@@ -510,6 +676,14 @@ a:hover {
 
 .risk-table__wrap {
   overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  /* lets the expanded row's panels size to the visible width (.risk-detail) */
+  container-type: inline-size;
+}
+
+.risk-table__nowrap {
+  white-space: nowrap;
 }
 
 .risk-table {
@@ -520,15 +694,50 @@ a:hover {
 
 .risk-table th,
 .risk-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
 }
 
+.risk-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .risk-table th {
-  font-weight: 600;
+  background: var(--color-bg);
   color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.risk-table tbody tr:not(.risk-table__reasons):hover td {
+  background: var(--color-bg);
+}
+
+.risk-table__days--soon {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* The matched risks as chips */
+.risk-table__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 22rem;
+}
+
+.risk-table__chips li {
+  padding: 0.0625rem var(--space-2);
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary-hover);
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -557,21 +766,28 @@ a:hover {
 
 .risk-level {
   display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  min-width: 4.25rem;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .risk-level--high {
+  background: var(--color-error-soft);
   color: var(--color-error);
 }
 
 .risk-level--medium {
-  color: var(--color-text);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
 }
 
 .risk-level--low {
+  border-color: var(--color-border);
+  background: var(--color-surface);
   color: var(--color-text-muted);
 }
 
@@ -585,27 +801,151 @@ a:hover {
   color: var(--color-text);
 }
 
-.risk-reasons__toggle {
-  padding: 0;
+/* Show all reasons / Hide reasons (and Clear filters): a plain text button with a chevron. */
+.reasons-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
   border: none;
   background: none;
   color: var(--color-primary);
   font: inherit;
-  text-decoration: underline;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 
-.risk-reasons__toggle:hover {
+.reasons-toggle:hover {
   color: var(--color-primary-hover);
+  text-decoration: underline;
 }
 
-.risk-reasons__toggle:focus-visible {
+.reasons-toggle:focus-visible,
+.action-button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
+.reasons-toggle__chevron {
+  transition: transform 150ms ease;
+}
+
+.reasons-toggle[aria-expanded="true"] .reasons-toggle__chevron {
+  transform: rotate(180deg);
+}
+
+/* The expanded row: three white panels on the page grey. */
 .risk-table__reasons td {
+  padding: var(--space-4);
+  background: var(--color-bg);
+}
+
+.risk-detail {
+  display: grid;
+  gap: var(--space-3);
+  /* When the table scrolls sideways (small screens), the panels stay in view at its width. */
+  position: sticky;
+  left: var(--space-4);
+  max-width: calc(100cqw - 2 * var(--space-4));
+}
+
+.risk-detail__block {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.risk-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.risk-detail__heading {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-base);
+}
+
+.risk-detail__hint {
+  max-width: 40rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Show review evidence: outlined, shaded while open. */
+.action-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.action-button--outline {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.action-button--outline:hover,
+.action-button--outline[aria-expanded="true"] {
   background: var(--color-primary-soft);
+}
+
+/* Investigate: filled, with the AI sparkle; a spinner while it runs. */
+.action-button--ai {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-sidebar-bg));
+  color: var(--color-primary-contrast);
+  box-shadow: 0 2px 6px rgb(37 99 235 / 25%);
+}
+
+.action-button--ai:hover:not(:disabled) {
+  box-shadow: 0 4px 12px rgb(37 99 235 / 35%);
+}
+
+.action-button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.action-button__spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-top-color: var(--color-primary-contrast);
+  border-radius: 50%;
+  animation: action-button-spin 0.8s linear infinite;
+}
+
+@keyframes action-button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-button__spinner {
+    animation: none;
+  }
+
+  .reasons-toggle__chevron {
+    transition: none;
+  }
 }
 
 .risk-reasons__list {
@@ -623,7 +963,10 @@ a:hover {
 .risks__paging {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* --- small screens: the sidebar becomes a top bar with a menu button ------------------- */
@@ -731,16 +1074,10 @@ a:hover {
 }
 
 /* DR-06: evidence from past reviews, in the expanded row below the reasons (spec §6.2). */
-.review-evidence {
-  margin-top: var(--space-3);
-}
-
 .review-evidence__panel {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
 }
 
 .review-evidence__panel > p {
@@ -799,20 +1136,14 @@ a:hover {
 
 /* DR-07: investigate and suggest an action (spec tasks/work/OV-04/DR-07/spec.md §6.2) */
 
-.investigation {
+.investigation > p,
+.investigation__result {
   margin-top: var(--space-3);
 }
 
-.investigation > p,
 .investigation__result {
-  margin-top: var(--space-2);
-}
-
-.investigation__result {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
 }
 
 .investigation__heading,
@@ -1193,6 +1524,81 @@ a:hover {
   display: block;
   width: 1.9rem;
   height: 1.9rem;
+}
+
+/* Animation: the orbit turns, a ring pulses out and the button lifts on hover. Both stop
+   while the window is open, and with reduced motion. */
+.chat-widget__toggle {
+  position: relative;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.chat-widget__toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: chat-widget-pulse 2.8s ease-out infinite;
+}
+
+.chat-widget__mark svg {
+  transform-origin: 50% 50%;
+  animation: chat-widget-orbit 8s linear infinite;
+}
+
+.chat-widget__toggle:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 10px 22px rgb(16 33 63 / 35%);
+}
+
+.chat-widget__toggle:active {
+  transform: scale(0.96);
+}
+
+.chat-widget__toggle[aria-expanded="true"]::before {
+  animation: none;
+}
+
+.chat-widget__toggle[aria-expanded="true"] .chat-widget__mark svg {
+  animation-play-state: paused;
+}
+
+@keyframes chat-widget-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes chat-widget-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-widget__toggle,
+  .chat-widget__toggle::before,
+  .chat-widget__mark svg {
+    transition: none;
+    animation: none;
+  }
+
+  .chat-widget__toggle:hover,
+  .chat-widget__toggle:active {
+    transform: none;
+  }
 }
 
 .chat-widget__toggle:focus-visible {

@@ -416,14 +416,19 @@ describe("DeliveryPerformance section", () => {
 // --- T6: OverviewPage --------------------------------------------------------------------
 
 const DEFAULT = { start: "2018-09-20", end: "2018-10-17" };
+/** The overview's first period: the 3 months up to the latest order date (2018-10-17). */
+const FIRST_QUERY = "?start=2018-07-17&end=2018-10-17";
 
-/** fetch routed by URL: each endpoint answers for the period in its query (or the default). */
+/**
+ * fetch routed by URL: each endpoint answers for the period in its query (or the default).
+ * The server's default and the overview's first period (the 3 months) get the same figures.
+ */
 function routedFetch() {
   const mock = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input), "http://localhost");
     const start = url.searchParams.get("start") ?? DEFAULT.start;
     const end = url.searchParams.get("end") ?? DEFAULT.end;
-    const isDefault = !url.searchParams.has("start");
+    const isDefault = !url.searchParams.has("start") || start === "2018-07-17";
     const total = isDefault ? 8 : 6_493;
     const period = { start, end, days: 28 };
     switch (url.pathname) {
@@ -484,15 +489,15 @@ describe("OverviewPage", () => {
     const fetchMock = routedFetch();
     render(<OverviewPage />);
     await waitFor(() => expect(figures("Delivered orders")[2]).toEqual(["On-time rate", "No deliveries yet"]));
-    // The default period: one request, none repeated once the order-volume section reports it.
-    expect(deliveryRequests(fetchMock)).toEqual(["/api/orders/delivery"]);
+    // The first period: one request, made once the order-volume section reports it.
+    expect(deliveryRequests(fetchMock)).toEqual([`/api/orders/delivery${FIRST_QUERY}`]);
     const openBefore = figures("Open orders");
 
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2018-08-01" } });
 
     await waitFor(() => expect(figures("Delivered orders")[0]).toEqual(["On time", "5,947"]));
     expect(deliveryRequests(fetchMock)).toEqual([
-      "/api/orders/delivery",
+      `/api/orders/delivery${FIRST_QUERY}`,
       "/api/orders/delivery?start=2018-08-01&end=2018-10-17",
     ]);
     expect(figures("Open orders")).toEqual(openBefore);

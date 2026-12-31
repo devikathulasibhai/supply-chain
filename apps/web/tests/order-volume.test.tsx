@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, test, vi } from "vitest";
 import App from "../src/App.tsx";
 import {
+  threeMonthsEndingOn,
   fetchOrderVolume,
   formatChange,
   formatCount,
@@ -10,7 +11,7 @@ import {
   OrderVolumeError,
   type OrderVolume,
 } from "../src/features/orders/api.ts";
-import DailyOrdersChart from "../src/features/orders/DailyOrdersChart.tsx";
+import DailyOrdersChart, { countTicks, dateTicks } from "../src/features/orders/DailyOrdersChart.tsx";
 import OrderVolumeSection from "../src/features/orders/OrderVolume.tsx";
 import PeriodFields from "../src/features/orders/PeriodFields.tsx";
 
@@ -480,16 +481,92 @@ describe("OrderVolume", () => {
 
 describe("OverviewPage", () => {
   test("BR1: the overview page shows the order-volume section below the Supply Chain heading", async () => {
-    const fetchMock = stubFetch(jsonResponse(200, volume({ is_default_period: true })));
+    // The other overview sections ask too; only the order volumes are answered.
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url === "/api/orders/volume") return Promise.resolve(jsonResponse(200, volume({ is_default_period: true, total: 99 })));
+      if (url.startsWith("/api/orders/volume?")) return Promise.resolve(jsonResponse(200, volume()));
+      return new Promise<Response>(() => {});
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Supply Chain");
     await waitFor(() => expect(figure("Orders placed")).toBe("1,643"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/orders/volume", expect.anything());
+    // First the latest order date, then the 3 months up to it; the first answer is never shown.
+    const volumeCalls = fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith("/api/orders/volume"));
+    expect(volumeCalls).toEqual(["/api/orders/volume", "/api/orders/volume?start=2018-07-17&end=2018-10-17"]);
     // Count only the section's own controls (the chart's day bars), not the page layout's
     // buttons such as Menu (OV-01 plan §18 row 2).
     const orderVolume = screen.getByText("Orders placed").closest("section") as HTMLElement;
     expect(within(orderVolume).getAllByRole("button")).toHaveLength(3);
+  });
+});
+
+// --- the overview's default period and the chart's legend, axes and hover note ----------
+
+describe("threeMonthsEndingOn", () => {
+  test("ends on the latest order date and starts on the same day 3 months earlier", () => {
+    expect(threeMonthsEndingOn("2026-10-17")).toEqual({ start: "2026-07-17", end: "2026-10-17" });
+    expect(threeMonthsEndingOn("2026-02-10")).toEqual({ start: "2025-11-10", end: "2026-02-10" });
+  });
+
+  test("a day the earlier month does not have becomes that month's last day", () => {
+    expect(threeMonthsEndingOn("2026-05-31")).toEqual({ start: "2026-02-28", end: "2026-05-31" });
+    expect(threeMonthsEndingOn("2028-05-31")).toEqual({ start: "2028-02-29", end: "2028-05-31" });
+    expect(threeMonthsEndingOn("2026-12-31")).toEqual({ start: "2026-09-30", end: "2026-12-31" });
+  });
+});
+
+describe("DailyOrdersChart", () => {
+  const DAYS = [
+    { date: "2017-11-23", orders: 467 },
+    { date: "2017-11-24", orders: 1_176 },
+    { date: "2017-11-25", orders: 0 },
+  ];
+
+  test("has a legend whose colours are the bars' colours", () => {
+    const { container } = render(<DailyOrdersChart daily={DAYS} />);
+    const legend = within(screen.getByRole("list", { name: "Legend" }));
+    expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Orders placed per day",
+      "Selected day (click a bar)",
+    ]);
+    expect(container.querySelector(".chart__swatch--bar")).not.toBeNull();
+    expect(container.querySelector(".chart__swatch--selected")).not.toBeNull();
+    // The swatches and the bars use the same theme colours (styles/app.css).
+    expect(container.querySelector("[data-bar].chart__bar")).not.toBeNull();
+  });
+
+  test("labels the axes with the period and the number of orders", () => {
+    const { container } = render(<DailyOrdersChart daily={DAYS} />);
+    expect(screen.getByText("Order date, 23 November 2017 to 25 November 2017")).toBeTruthy();
+    expect(container.querySelector(".chart__y-title")?.textContent).toBe("Number of orders");
+    const ticks = [...container.querySelectorAll(".chart__y-tick")].map((tick) => tick.textContent);
+    expect(ticks).toEqual(["0", "500", "1,000", "1,500"]);
+  });
+
+  test("on hover shows the day and its exact order count, and hides it on leaving", () => {
+    const { container } = render(<DailyOrdersChart daily={DAYS} />);
+    const bar = screen.getByRole("button", { name: "24 November 2017: 1,176 orders" });
+    fireEvent.mouseEnter(bar);
+    expect(container.querySelector(".chart__tooltip")?.textContent).toBe("24 November 2017: 1,176 orders");
+    fireEvent.mouseLeave(container.querySelector(".chart__plot") as Element);
+    expect(container.querySelector(".chart__tooltip")).toBeNull();
+  });
+
+  test("a period over 4 months gets month ticks, the first and each January with the year", () => {
+    const days = (length: number) =>
+      Array.from({ length }, (_, index) => ({
+        date: new Date(Date.UTC(2025, 10, 15 + index)).toISOString().slice(0, 10),
+        orders: index,
+      }));
+    expect(dateTicks(days(150)).map((tick) => tick.label)).toEqual(["Dec 2025", "Jan 2026", "Feb", "Mar", "Apr"]);
+    // 3 months: about 7 day labels, two weeks apart.
+    const short = dateTicks(days(92));
+    expect(short.map((tick) => tick.index)).toEqual([0, 14, 28, 42, 56, 70, 84]);
+    expect(short[0].label).toBe("15 Nov");
+    expect(countTicks(0)).toEqual([0]);
   });
 });
