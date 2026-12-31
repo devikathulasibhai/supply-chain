@@ -1,9 +1,23 @@
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
 from fastapi import HTTPException, status
 
 from app.core.config import database_path, decisions_db_path
+
+
+DATABASE_MISSING = "Olist database not found. Run `npm run data:import` first."
+
+
+def connect_readonly(path: Path) -> sqlite3.Connection:
+    """A read-only connection to the database at ``path``, rows by column name."""
+    # FastAPI runs a sync dependency and its route in different worker threads, so the
+    # connection must not be tied to the thread that opened it. Each request still has its
+    # own connection, used by one thread at a time (OV-08 plan §18 #16).
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 def get_db() -> Iterator[sqlite3.Connection]:
@@ -13,15 +27,8 @@ def get_db() -> Iterator[sqlite3.Connection]:
     """
     path = database_path()
     if not path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Olist database not found. Run `npm run data:import` first.",
-        )
-    # FastAPI runs a sync dependency and its route in different worker threads, so the
-    # connection must not be tied to the thread that opened it. Each request still has its
-    # own connection, used by one thread at a time (OV-08 plan §18 #16).
-    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=DATABASE_MISSING)
+    conn = connect_readonly(path)
     try:
         yield conn
     finally:

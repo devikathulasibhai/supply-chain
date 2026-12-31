@@ -1,6 +1,7 @@
 import AppLayout from "./components/AppLayout.tsx";
 import AtRiskOrdersPage from "./pages/AtRiskOrdersPage.tsx";
 import CategoryDemandPage from "./pages/CategoryDemandPage.tsx";
+import ChatPage from "./pages/ChatPage.tsx";
 import OverviewPage from "./pages/OverviewPage.tsx";
 import RisksPage from "./pages/RisksPage.tsx";
 
@@ -32,6 +33,14 @@ export default function App() {
     return (
       <AppLayout title="Risk breakdown">
         <RisksPage />
+      </AppLayout>
+    );
+  }
+
+  if (path === "/chat" || path === "/chat/") {
+    return (
+      <AppLayout title="Assistant">
+        <ChatPage />
       </AppLayout>
     );
   }

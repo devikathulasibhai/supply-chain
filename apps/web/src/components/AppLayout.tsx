@@ -9,6 +9,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/" },
   { label: "At-risk orders", href: "/risks/orders" },
+  { label: "Assistant", href: "/chat" },
   { label: "Orders" },
   { label: "Products" },
   { label: "Sellers" },
